@@ -1,0 +1,9 @@
+pluginManagement {
+    repositories {
+        // Spring Boot 플러그인은 Maven Central에도 있으므로 먼저 찾고, 없으면 Gradle 플러그인 포털 사용
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'webservice-project-202117321'

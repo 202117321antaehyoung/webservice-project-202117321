@@ -1,0 +1,67 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.0'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'kr.ac.jbnu.ath'
+version = '0.0.1-SNAPSHOT'
+description = 'Routine Swap - Web Service Design Term Project 202117321'
+
+java {
+    toolchain {
+        // JDK 21 (LTS). 노트북에 없으면 IntelliJ: File > Project Structure > SDK > Download JDK (21)
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // 웹(REST API + 정적 화면), DB 접근, 입력 검증
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+    // DB 스키마 버전 관리 (src/main/resources/db/migration 의 SQL을 순서대로 적용)
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    runtimeOnly 'org.flywaydb:flyway-mysql'
+
+    // 비밀번호 해시(BCrypt)만 사용. Spring Security 전체 설정은 쓰지 않음
+    implementation 'org.springframework.security:spring-security-crypto'
+
+    // DB 드라이버: 운영(prod)은 MySQL, 로컬 기본 실행과 테스트는 H2 메모리 DB
+    runtimeOnly 'com.mysql:mysql-connector-j'
+    runtimeOnly 'com.h2database:h2'
+
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+    developmentOnly 'org.springframework.boot:spring-boot-devtools'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+    testCompileOnly 'org.projectlombok:lombok'
+    testAnnotationProcessor 'org.projectlombok:lombok'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('bootJar') {
+    // Docker 이미지에서 쓰기 쉽게 jar 이름을 고정
+    archiveFileName = 'app.jar'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    systemProperty 'user.timezone', 'Asia/Seoul'
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
+}
