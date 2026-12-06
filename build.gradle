@@ -62,6 +62,6 @@ tasks.named('test') {
     systemProperty 'user.timezone', 'Asia/Seoul'
     testLogging {
         events 'failed'
-        exceptionFormat 'full'
+        exceptionFormat = 'full'
     }
 }
