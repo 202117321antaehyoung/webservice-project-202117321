@@ -6,6 +6,7 @@
 ## 시작할 때
 
 1. `docs/progress.md` → `docs/requirements.md` → `docs/design.md` 순서로 읽고 progress.md의 "다음 할 일"부터 진행한다.
+   과제 원문(안내문 PDF 8쪽, LMS 공지)은 `docs/_private/`에 있다. 요구사항이 헷갈리면 원문을 확인한다. 이 폴더는 커밋하지 않는다.
 2. 업무 규칙이 바뀌면 `design.md`를 먼저 고치고 `progress.md` 결정 기록에 남긴다.
 3. 작업이 끝날 때마다 `docs/ai-usage.md`에 한 줄 추가한다 (AI가 한 것 / 사용자가 한 것·결정 / 검증).
    담당 교수님이 보고서에 AI가 한 부분과 직접 한 부분을 구분해 적으라고 요구한다.
