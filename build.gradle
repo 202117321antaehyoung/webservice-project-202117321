@@ -32,6 +32,11 @@ dependencies {
     // 비밀번호 해시(BCrypt)만 사용. Spring Security 전체 설정은 쓰지 않음
     implementation 'org.springframework.security:spring-security-crypto'
 
+    // JWT 발급·검사: 과제 1과 같은 라이브러리·버전(jjwt 0.13.0)
+    implementation 'io.jsonwebtoken:jjwt-api:0.13.0'
+    runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.13.0'
+    runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.13.0'
+
     // DB 드라이버: 운영(prod)은 MySQL, 로컬 기본 실행과 테스트는 H2 메모리 DB
     runtimeOnly 'com.mysql:mysql-connector-j'
     runtimeOnly 'com.h2database:h2'

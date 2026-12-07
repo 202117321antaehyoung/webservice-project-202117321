@@ -1,6 +1,6 @@
 # 설계 문서 (M0 확정)
 
-> 상태: **M0 확정 (2026-12-06)**. 구현하면서 규칙이 바뀌면 이 문서를 먼저 고치고 [progress.md](progress.md) 결정 기록에 남긴다.
+> 상태: **M0 확정 (2026-12-06), M1 반영 (2026-12-07: 6장 회원 규칙, 7-2, 9장 인증·에러, 11장, 13장 화면, 14장 제한사항)**. 구현하면서 규칙이 바뀌면 이 문서를 먼저 고치고 [progress.md](progress.md) 결정 기록에 남긴다.
 > 이 문서는 보고서 01·02·03장의 재료가 된다.
 
 ## 1. 서비스 정의
@@ -136,6 +136,15 @@ stateDiagram-v2
 
 "오늘"은 한국 시간(Asia/Seoul) 기준 날짜다.
 
+### 회원 (M1 구현)
+
+| 행동 | 주체 | 허용 조건 | 실패 시 |
+|---|---|---|---|
+| 회원가입 | 누구나 | 이메일 형식(도메인에 점 포함)·100자 이하, 비밀번호 8~64자·영문과 숫자 각 1개 이상·UTF-8 72바이트 이하, 닉네임 2~12자(한글·영문·숫자·밑줄), 이메일·닉네임이 기존 회원과 겹치지 않음(대소문자 무시) → 역할 USER로 저장, 이메일은 소문자로 저장 | 400 / 409 |
+| 로그인 | 누구나 | 이메일(대소문자·앞뒤 공백 무시)과 비밀번호가 맞음 → 토큰 발급(120분). 어느 쪽이 틀렸는지는 알려 주지 않음 | 401 |
+| 내 정보 | 로그인 사용자 | 토큰이 유효하고 계정이 DB에 있음 | 401 |
+| 관리자 API 호출 | 관리자 | DB의 현재 역할이 ADMIN (토큰 발급 이후에 바뀌어도 즉시 반영) | 401 / 403 |
+
 ### 루틴
 
 | 행동 | 주체 | 허용 조건 | 실패 시 |
@@ -203,6 +212,7 @@ MySQL에는 "특정 상태일 때만 유니크" 같은 조건부 인덱스가 �
 
 | 막을 것 | 키 컬럼 | 값이 있는 동안 |
 |---|---|---|
+| 같은 이메일·닉네임으로 동시 가입 (M1) | `users.email` 유니크(`uk_users_email`), `users.nickname` 유니크(`uk_users_nickname`) | 항상 |
 | 같은 날 살아보기 2건 | `trials.occupy_key` = `사용자ID:날짜` | 취소되지 않은 동안 |
 | 같은 살아보기에 후기 2개 | `reviews.trial_id` 유니크 | 항상 |
 | 같은 루틴에 하트 2번 | `reviews.heart_key` = `사용자ID:루틴ID` | 하트를 준 후기만 |
@@ -334,12 +344,21 @@ erDiagram
 
 모든 경로는 `/api`로 시작한다. 인증이 필요한 API는 `Authorization: Bearer <토큰>` 헤더를 서버가 검사한다.
 
+**인증 처리 방식 (M1 구현)**
+- 모든 `/api/**` 요청은 컨트롤러 전에 `AuthInterceptor`를 거친다. 순서: 인증(토큰) → 권한(역할) → 각 서비스에서 상태·조건 → 저장
+- 기본값은 **로그인 필요**. 로그인 없이 여는 API에만 `@PublicApi`를 붙인다. 관리자 API는 `@AdminOnly`
+- 공개 API에 만료되거나 잘못된 토큰이 오면 오류 대신 비로그인으로 처리한다 (인기 페이지는 항상 보여야 하므로)
+- 토큰: JWT HS256(jjwt 0.13.0, 과제 1과 같은 라이브러리), 내용은 `iss`(routine-swap)·`aud`(routine-swap-web)·`sub`(사용자 번호)·`iat`·`exp`, 유효 120분. jjwt가 서명 → 만료 → 발급자·대상 순서로 검사하고, 서명 없는 토큰(`"alg": "none"`)은 거절한다
+- 401 응답에는 `WWW-Authenticate: Bearer` 헤더를 붙인다 (과제 1과 같은 처리)
+- 역할은 토큰에 넣지 않고 요청마다 DB에서 읽는다. 토큰 속 사용자가 DB에 없으면 401
+- 로그아웃은 화면에서 토큰을 지우는 방식이다 (14장 제한사항 참고)
+
 ### 인증
 | 메서드 | 경로 | 주체 | 설명 |
 |---|---|---|---|
-| POST | `/api/auth/signup` | 누구나 | 회원가입 (이메일, 비밀번호, 닉네임) |
-| POST | `/api/auth/login` | 누구나 | 로그인 → 토큰 발급 |
-| GET | `/api/auth/me` | 로그인 | 내 정보 |
+| POST | `/api/auth/signup` | 누구나 | 회원가입 `{email, password, nickname}` → 201 `{id, email, nickname, role}` |
+| POST | `/api/auth/login` | 누구나 | 로그인 `{email, password}` → 200 `{accessToken, tokenType: "Bearer", expiresIn: 7200, user}` |
+| GET | `/api/auth/me` | 로그인 | 내 정보 `{id, email, nickname, role}` |
 
 ### 루틴
 | 메서드 | 경로 | 주체 | 설명 |
@@ -406,13 +425,17 @@ erDiagram
 
 | HTTP | code 예시 | 상황 |
 |---|---|---|
-| 400 | `VALIDATION_FAILED`, `BAD_INPUT`, `DATE_NOT_ALLOWED` | 입력 형식 오류, 날짜·요일 규칙 위반 |
+| 400 | `VALIDATION_FAILED`, `BAD_INPUT`, `DATE_NOT_ALLOWED` | 입력 형식 오류(여러 칸이 틀리면 칸마다 한 줄씩), 깨진 JSON, 날짜·요일 규칙 위반 |
 | 401 | `TOKEN_REQUIRED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS` | 인증 실패 |
 | 403 | `FORBIDDEN` | 권한·소유권 없음 |
-| 404 | `NOT_FOUND` | 대상 없음 (또는 볼 권한이 없는 비공개 대상) |
-| 409 | `STATE_CONFLICT`, `DUPLICATE` | 상태 규칙 위반, 중복 요청 |
+| 404 | `NOT_FOUND` | 대상 없음 (또는 볼 권한이 없는 비공개 대상), 없는 주소 |
+| 405 | `METHOD_NOT_ALLOWED` | 지원하지 않는 요청 방식 (M1 추가) |
+| 409 | `STATE_CONFLICT`, `DUPLICATE` | 상태 규칙 위반, 중복 요청(DB 유니크 제약 위반 포함), 동시 변경 충돌 |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | JSON이 아닌 형식 (M1 추가) |
+| 500 | `INTERNAL_ERROR` | 예상하지 못한 서버 오류. 내용은 서버 로그에만 남기고 사용자에게는 일반 문구 (M1 추가) |
 
 화면은 `message`를 그대로 보여준다 → "실패 이유 안내" 요구사항 충족.
+구현: `common/error/GlobalExceptionHandler`가 모든 예외를 이 형식으로 바꾸고, DB 유니크 제약 이름은 `ConstraintMessages`에서 안내 문구로 바꾼다.
 
 ## 10. 검증 계획 (안내문 5개 상황 → 이 서비스의 테스트)
 
@@ -431,7 +454,12 @@ erDiagram
 | 결정 | 이유 |
 |---|---|
 | Spring Boot 4.2 + JPA + Java 21 | 수업에서 쓴 Spring 기반, 트랜잭션을 `@Transactional`로 명확하게 표현 |
-| 인증은 JWT + HandlerInterceptor | 과제 1에서 구현한 JWT 발급·검증(issuer·audience 확인) 코드를 확장해서 재사용. 인터셉터에서 한 번에 검사하고, 역할은 토큰이 아니라 DB에서 다시 확인 |
+| 인증은 JWT + HandlerInterceptor | 과제 1의 JWT 발급·검증 코드(jjwt 0.13.0, iss·aud 확인)를 가져와 확장. 인터셉터에서 한 번에 검사하고, 역할은 토큰이 아니라 DB에서 다시 확인. 재사용 범위는 아래 11-1 |
+| 기본은 로그인 필요, 공개 API만 `@PublicApi` | 새 API에 표시를 빠뜨려도 막히는 쪽이 되게 함(안전한 기본값) |
+| JWT 서명 키는 64자리 16진수만 허용, 운영은 환경변수 필수 | `.env.example` 예시 값을 그대로 두거나 빠뜨리면 앱이 시작하지 않음 → 약한 키로 운영되는 사고 방지 |
+| 로그인 실패 문구 통일 + 없는 이메일도 해시 비교 | 이메일 가입 여부가 응답 내용·응답 시간으로 드러나지 않게 함 |
+| 비밀번호 72바이트 제한을 가입 단계에서 검사 | BCrypt가 72바이트 넘는 입력에 예외를 던져 500이 되는 것을 400 안내로 바꿈 |
+| 화면 형식 검사 없이 서버 안내 표시 | 규칙을 서버 한 곳에만 두고, 서버가 최종 검사자임을 화면에서도 그대로 보여 줌 |
 | 비밀번호는 BCrypt | 과제 1의 PBKDF2 직접 구현 대신 검증된 라이브러리 사용. 솔트가 해시 문자열 안에 들어 있어 컬럼 하나로 관리 |
 | Flyway로 테이블 생성 | DB 초기화를 SQL 파일 버전으로 관리 → 누가 실행해도 같은 스키마 (README 재현성) |
 | 로컬·테스트는 H2, 운영은 MySQL | IntelliJ에서 설정 없이 바로 실행·테스트, 운영은 실제 DB. H2는 MySQL 호환 모드로 차이를 줄임 |
@@ -444,6 +472,23 @@ erDiagram
 | 활성 키 + 유니크 제약 | 동시에 들어온 중복 요청을 DB 수준에서 확실히 차단 (MySQL에 조건부 유니크 인덱스가 없어서 택한 방법) |
 | 시간은 `Clock`을 주입 | "오늘" 판단이 많아서, 테스트에서 날짜를 고정해 결과가 매번 같게 함 |
 | 외모·위치 정보는 받지 않음 | 건전한 서비스 성격 유지와 개인정보 최소 수집 |
+
+### 11-1. 과제 1에서 가져온 부분 (보고서 03장 "재사용 범위")
+
+과제 1 저장소: https://github.com/202117321antaehyoung/Assignment-1-Implementing-CRUD-and-Login (Vue + Spring Boot 3.5 게시판, 12/7 코드 확인)
+
+| 과제 1 | 이번 프로젝트 | 가져온 부분 | 바꾼 부분과 이유 |
+|---|---|---|---|
+| `AuthService.issueToken`·`currentUserId` (jjwt 0.13.0) | `auth/jwt/JwtProvider` | jjwt 라이브러리·버전, 64자리 16진수 키를 `HexFormat`으로 32바이트로 바꿔 `Keys.hmacShaKeyFor`로 키 생성, HS256 서명, `requireIssuer`·`requireAudience` 검증, `ExpiredJwtException` → TOKEN_EXPIRED / 나머지 → INVALID_TOKEN | ① 토큰 처리만 별도 클래스로 분리 ② 0.13에서 권장하지 않는(deprecated) `setSubject`·`signWith(key, SignatureAlgorithm)` → `subject`·`signWith(key, Jwts.SIG.HS256)` ③ 발급자·대상·유효 시간을 코드 고정값에서 설정값으로 ④ 발급 시각 `iat` 추가 ⑤ Clock 주입: 과제 1은 만료 테스트(T10) 때 코드를 3초로 고쳤다가 되돌렸지만, 이제는 테스트에서 시계만 앞으로 돌림 ⑥ `catch (Exception)` → JWT 관련 예외만 잡아 프로그램 버그가 "잘못된 토큰"으로 가려지지 않게 |
+| 컨트롤러마다 `auth.currentUserId(req)` 호출 | `AuthInterceptor` + `@PublicApi`·`@AdminOnly` + `@LoginUser` | `Bearer ` 헤더 검사, TOKEN_REQUIRED | 검사를 인터셉터 한 곳으로 모아 빠뜨릴 위험을 없앰, 기본값은 로그인 필요, 토큰 속 사용자·역할을 DB에서 다시 확인 |
+| `Users` (PBKDF2 직접 구현, 메모리 계정 2개) | `AuthService` + BCrypt + `users` 테이블 | 없는 이메일도 해시 비교를 한 번 해서 응답 시간을 같게 하는 방식, 로그인 실패 문구 통일 | PBKDF2 직접 구현 → 검증된 BCrypt 라이브러리(솔트 포함 한 컬럼), 메모리 → DB, 회원가입 추가 |
+| `ApiError` + `Errors` | `ApiException`·`ErrorCode` + `GlobalExceptionHandler` | `{code, message}` 응답 형식과 코드 이름(TOKEN_REQUIRED 등), 401에 `WWW-Authenticate: Bearer`, 깨진 JSON → BAD_INPUT | 상태·코드·기본 문구를 enum 하나로 묶음, 입력 검증·DB 제약 위반·405·415·500 처리 추가 |
+| `BoardController.fields()` 수동 입력 검사 | Bean Validation(`@Valid` + 어노테이션) | 길이 제한, 앞뒤 공백 처리 | 검사 규칙을 요청 DTO에 선언해서 컨트롤러를 짧게 |
+| `AuthService.assertOwner` | M3 소유권 검사 | 403 FORBIDDEN, "본인 것만" 규칙 | M3에서 반영 |
+| 프론트 `api.js`의 `request()` | `static/js/api.js`의 `api()` | 토큰을 Bearer 헤더에 자동으로 붙이기, 401이면 로그인 상태 해제, 서버 message를 오류로 던지기 | 토큰 보관을 메모리 → localStorage. 과제 1은 Vue 한 페이지 앱이라 메모리로 충분했지만, 이번에는 HTML 페이지를 옮겨 다녀서 메모리 값이 사라짐 |
+| 설정 파일에 `jwt.secret` 값이 들어 있었음 | 운영 키는 `JWT_SECRET` 환경변수로만 받고, 형식이 틀리면 시작 거부 | 64자리 16진수 키 형식 | 비밀키가 저장소에 들어가지 않게 (이번 안내문 요구사항) |
+
+새로 만든 부분: DB 연결(JPA 엔티티·Flyway 마이그레이션·MySQL), 회원가입, 인터셉터와 역할 검사, DB 유니크 제약을 최종 방어선으로 쓰는 중복 처리, Clock 주입과 자동화 테스트(MockMvc 통합 테스트, 동시 요청 테스트), 플래너 콘셉트 화면.
 
 ## 12. 결정 결과 (2026-12-06)
 
@@ -461,3 +506,28 @@ erDiagram
 - "연장은 일주일까지" → 첫날을 포함해 **교환 하나에 총 7일**까지
 - "서로 좋으면 피드백하고 연장" → **두 사람 모두 그날 살아보기를 완료하고 후기를 남겨야** 연장 신청·수락 가능 (하트는 선택)
 - 평일 루틴 금요일 교환을 연장하면 토·일을 건너뛰고 **월요일**로 이어짐
+
+## 13. 화면 콘셉트 (M1, 사용자 확인 필요)
+
+**스터디 플래너 한 쪽**: 한국 학생들이 쓰는 플래너의 10분 단위 타임테이블을 형광펜으로 칠하고, 옆에 할 일을 적어 체크하는 모습을 그대로 화면 언어로 쓴다. "다른 사람의 플래너 한 쪽을 받아 하루를 살아 본다"는 서비스 내용과 바로 연결된다.
+
+| 항목 | 정한 것 |
+|---|---|
+| 색 | 볼펜 잉크 남색 `#1c2a56`(글자·주요 버튼), 종이 흰색, 모눈 배경 `#f2f5fa`, 형광펜 4색(노랑 `#ffec4d`, 민트 `#7fe3bd`, 라벤더 `#c3b1ff`, 피치 `#ffad94`), 빨간 펜 `#c8261f`(오류 안내만) |
+| 글꼴 | 화면 글자는 IBM Plex Sans KR, 플래너에 "쓴" 글씨(제목, 할 일, 메모)는 나눔손글씨 펜. 둘 다 Google Fonts |
+| 강조 | 눈에 띄는 표현은 플래너 그림 한 곳에만 쓴다. 폼·메뉴는 조용하게 |
+| 움직임 | 첫 화면에서 플래너 칸이 위에서부터 형광펜으로 칠해지는 효과 하나. "동작 줄이기" 설정이면 끔 |
+| 재사용 | `static/js/planner.js`의 플래너 그리기 함수를 M3 루틴 상세·살아보기 체크 화면에 그대로 쓴다 |
+
+화면 파일: `static/index.html`(첫 화면), `login.html`, `signup.html`, `css/app.css`, `js/api.js`(API 호출·토큰 보관·메뉴), `js/planner.js`, 페이지별 `js/home.js`·`login.js`·`signup.js`.
+API는 `/api/...` 상대경로로 부르므로 배포 서버에서도 localhost를 부르지 않는다.
+
+## 14. 알려진 제한사항 (보고서 04장 재료, 단계마다 추가)
+
+| 제한 | 영향 | 대응·이유 |
+|---|---|---|
+| 토큰을 브라우저 localStorage에 보관 | 화면에 악성 스크립트가 들어가면 토큰을 읽을 수 있음 | 사용자 입력은 항상 `textContent`로 넣어 HTML로 해석되지 않게 함. HttpOnly 쿠키 방식은 CSRF 대비가 추가로 필요해서 이번 범위에서 제외 |
+| 로그아웃해도 토큰 자체는 만료(120분)까지 유효 | 토큰을 따로 복사해 둔 경우 그 시간 동안 사용 가능 | 서버에 토큰 목록을 저장하지 않는 JWT 방식의 특성. 계정 삭제·관리자 해제는 DB 확인으로 즉시 반영 |
+| 로그인 시도 횟수 제한 없음 | 비밀번호 무작위 대입 가능 | BCrypt로 한 번 확인에 약 0.06초가 걸려 대량 시도가 느림. 횟수 제한은 범위 밖 |
+| 로컬(H2)에서는 닉네임 대소문자 동시 가입을 DB가 못 막을 수 있음 | "Tae"와 "tae"가 정확히 동시에 가입하면 H2에서 둘 다 저장될 수 있음 | 운영 DB(MySQL)는 기본 비교 방식이 대소문자를 구분하지 않아 유니크 제약이 막음. 순서대로 들어오면 서비스 검사가 막음 |
+| 글꼴을 Google Fonts에서 불러옴 | 인터넷이 막힌 곳에서는 기본 글꼴로 보임 | 기능에는 영향 없음 |

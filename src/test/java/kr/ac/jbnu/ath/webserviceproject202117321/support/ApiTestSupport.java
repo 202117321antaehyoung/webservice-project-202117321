@@ -1,0 +1,86 @@
+package kr.ac.jbnu.ath.webserviceproject202117321.support;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import com.jayway.jsonpath.JsonPath;
+import kr.ac.jbnu.ath.webserviceproject202117321.user.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * API 통합 테스트의 공통 부모.
+ * 실제 스프링 앱 전체(컨트롤러 → 인터셉터 → 서비스 → H2 DB)를 띄우고 MockMvc로 HTTP 요청을 보낸다.
+ * 테스트마다 DB를 비우고 시계를 기본 시각으로 되돌려서, 테스트끼리 서로 영향을 주지 않는다.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestSupportConfig.class)
+public abstract class ApiTestSupport {
+
+    protected static final String PASSWORD = "routine1234";
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @Autowired
+    protected MockMvc mockMvc;
+
+    @Autowired
+    protected MutableClock clock;
+
+    @Autowired
+    protected UserRepository userRepository;
+
+    @Autowired
+    private DbCleaner dbCleaner;
+
+    @BeforeEach
+    void resetState() {
+        dbCleaner.clean();
+        clock.setTo(TestSupportConfig.DEFAULT_NOW);
+    }
+
+    protected ResultActions signup(String email, String password, String nickname) throws Exception {
+        return mockMvc.perform(post("/api/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json("email", email, "password", password, "nickname", nickname)));
+    }
+
+    protected ResultActions login(String email, String password) throws Exception {
+        return mockMvc.perform(post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json("email", email, "password", password)));
+    }
+
+    /** 가입하고 로그인해서 토큰을 돌려준다 */
+    protected String signupAndLogin(String email, String nickname) throws Exception {
+        signup(email, PASSWORD, nickname).andExpect(status().isCreated());
+        String body = login(email, PASSWORD).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return JsonPath.read(body, "$.accessToken");
+    }
+
+    protected static String bearer(String token) {
+        return "Bearer " + token;
+    }
+
+    /** json("a", 1, "b", "x") → {"a":1,"b":"x"} */
+    protected static String json(Object... keyValues) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (int i = 0; i < keyValues.length; i += 2) {
+            map.put((String) keyValues[i], keyValues[i + 1]);
+        }
+        return JSON.writeValueAsString(map);
+    }
+}

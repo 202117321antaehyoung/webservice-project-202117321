@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>루틴 스왑</title>
+  <meta name="description" content="다른 사람의 루틴으로 하루를 살아보고, 끝까지 살아본 사람만 하트를 주는 루틴 공유 서비스">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Nanum+Pen+Script&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/home.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+
+  <header class="topbar">
+    <a class="brand" href="/">루틴 스왑</a>
+    <nav class="nav" id="nav" aria-label="계정"></nav>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="hero-copy">
+        <h1 class="display">오늘은 다른 사람의<br>하루를 살아보세요</h1>
+        <p class="lead">
+          공개된 루틴으로 하루를 살아보고, 끝까지 살아본 사람만 하트를 줄 수 있어요.
+          하트가 많은 루틴은 여러 사람이 직접 살아보고 추천한 하루예요.
+        </p>
+        <div class="hero-actions" id="hero-actions">
+          <a class="btn" href="/signup.html">회원가입하고 시작하기</a>
+          <a class="btn btn-secondary" href="/login.html">로그인</a>
+        </div>
+      </div>
+
+      <figure class="swap-illustration" id="swap-illustration" role="img"
+              aria-label="플래너 두 쪽이 겹쳐 있는 그림. 앞쪽 민지의 평일 계획표는 형광펜으로 시간이 칠해져 있고 할 일 8개 중 5개에 체크가 되어 있다. 뒤쪽에는 도윤의 평일 계획표가 있다.">
+        <p class="swap-note">서로 바꿔 살아보기
+          <svg width="64" height="30" viewBox="0 0 64 30" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 11 C 20 1, 40 1, 58 9"/>
+            <path d="M51 4 L58 9 L50 13"/>
+            <path d="M60 20 C 42 29, 22 29, 5 21"/>
+            <path d="M12 16 L5 21 L12 26"/>
+          </svg>
+        </p>
+      </figure>
+    </section>
+
+    <section class="how" aria-labelledby="how-title">
+      <h2 id="how-title">이렇게 써요</h2>
+      <ol class="steps">
+        <li>
+          <h3>살아볼 하루 고르기</h3>
+          <p>인기 루틴에서 고르거나, 친구와 서로의 하루를 바꿔요.</p>
+        </li>
+        <li>
+          <h3>그 하루 살아보기</h3>
+          <p>그날 체크리스트를 70% 이상 채우면 완료예요.</p>
+        </li>
+        <li>
+          <h3>후기와 하트 남기기</h3>
+          <p>끝까지 살아본 루틴에만 후기와 하트를 남길 수 있어요.</p>
+        </li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>웹서비스설계 Term Project, 202117321 안태형</p>
+  </footer>
+</body>
+</html>
