@@ -82,3 +82,97 @@ icacls C:\경로\202117321-key.pem /grant:r "$($env:USERNAME):(R)"
 - **채점이 끝날 때까지 서버를 계속 켜 둔다**
 - JCloud는 수업·개인 학습 용도다. 실제 서비스 운영은 이후 일반 클라우드로 옮긴다 (Docker 구성이라 이전이 쉬움)
 - 중요한 파일은 따로 백업한다 (공식 문서 권고)
+
+## 8. 배포 순서 (이 프로젝트, M2)
+
+구성: 서버 한 대에 Docker로 **앱 컨테이너 + MySQL 컨테이너**를 띄운다 (`compose.yaml`).
+서버는 GitHub에서 코드를 받아 그 자리에서 이미지를 빌드한다 → 노트북에서 푸시한 코드가 곧 배포되는 코드다.
+
+준비물: 키 파일(`202117321-key.pem`, 프로젝트 폴더 밖), 내부 IP로 계산한 포트 2개 (SSH `1abcd`, 앱 `5abcd`, 5장 참고)
+
+### 8-1. 처음 한 번
+
+1. 노트북 PowerShell에서 SSH 접속. 처음 접속하면 `Are you sure you want to continue connecting` → `yes`
+
+   ```powershell
+   ssh -i C:\경로\202117321-key.pem ubuntu@s.jedutools.io -p 1abcd
+   ```
+
+2. 서버에서 코드 받기
+
+   ```sh
+   git clone https://github.com/202117321antaehyoung/webservice-project-202117321.git
+   cd webservice-project-202117321
+   ```
+
+3. 서버 준비: 시간대(한국), 스왑 2GB, Docker 설치 (3~5분). 끝나면 `exit`로 나갔다가 1번 명령으로 다시 접속한다 (docker 그룹 적용)
+
+   ```sh
+   bash deploy/setup-server.sh
+   exit
+   ```
+
+4. 환경변수 파일 `.env` 만들기. DB 비밀번호와 JWT 키는 스크립트가 무작위로 채우고 화면에 보여 주지 않는다
+
+   ```sh
+   cd webservice-project-202117321
+   bash deploy/init-env.sh
+   nano .env
+   ```
+
+   nano에서 `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NICKNAME`만 채운다. 저장 `Ctrl+O` → `Enter`, 나가기 `Ctrl+X`
+   - 관리자 비밀번호도 회원가입 규칙(8~64자, 영문+숫자)을 따른다. 규칙에 맞지 않으면 앱이 시작하지 않고 로그에 이유가 나온다
+   - 배포 주소가 HTTP라서 다른 사이트에서 쓰는 비밀번호는 쓰지 않는다 (design.md 14장)
+
+5. 빌드하고 실행 (처음은 몇 분 걸림, 두 번째부터는 라이브러리를 다시 받지 않아 빨라짐)
+
+   ```sh
+   docker compose up -d --build
+   docker compose ps
+   docker compose logs -f app
+   ```
+
+   로그에 `관리자 계정을 만들었습니다`와 `Started WebserviceProject202117321Application`이 보이면 `Ctrl+C` (로그 보기만 끝나고 앱은 계속 실행된다)
+
+6. 외부 확인: **휴대폰(와이파이를 끄고 LTE)** 으로 `http://s.jedutools.io:5abcd` → 회원가입 → 로그인 → 새로고침해도 로그인 유지
+
+### 8-2. 코드를 고친 뒤 다시 배포
+
+노트북에서 커밋·푸시한 다음 서버에서:
+
+```sh
+cd ~/webservice-project-202117321
+git pull
+docker compose up -d --build
+docker image prune -f
+```
+
+- 바뀐 앱 컨테이너만 새로 만들어진다. DB 데이터는 볼륨(`routine-swap_db-data`)에 있어서 그대로 유지된다
+- 마지막 줄은 이전 버전 이미지를 지워 디스크(10GB)를 아낀다
+- 새 마이그레이션(`V2__...sql`)이 있으면 앱이 시작할 때 Flyway가 자동으로 적용한다
+
+### 8-3. 자주 쓰는 명령 (서버의 저장소 폴더에서)
+
+| 할 일 | 명령 |
+|---|---|
+| 상태 | `docker compose ps` |
+| 앱 로그 (나가기 `Ctrl+C`) | `docker compose logs -f app` |
+| 앱만 다시 시작 | `docker compose restart app` |
+| 전부 멈춤 (데이터 유지) | `docker compose down` |
+| 다시 켜기 | `docker compose up -d` |
+| DB에 직접 접속 | `docker compose exec db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"'` |
+| DB 백업 파일 만들기 | `docker compose exec db sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' > backup.sql` |
+| 메모리·디스크 | `free -h`, `df -h /`, `docker stats --no-stream` |
+
+- DB 접속·백업 명령은 비밀번호를 DB 컨테이너 안의 환경변수에서 꺼내 쓰므로 화면에 비밀번호가 나오지 않는다
+- `docker compose down -v`는 **DB 데이터까지 지운다**. 처음부터 다시 시작할 때만 쓰고, 채점 기간에는 쓰지 않는다
+
+### 8-4. 문제가 생기면
+
+| 증상 | 확인할 것 |
+|---|---|
+| 브라우저에서 접속이 안 됨 | `docker compose ps`에서 app이 `Up`인지, 주소의 포트가 `8080`이 아니라 `5abcd`인지 |
+| app이 계속 재시작됨 (`Restarting`) | `docker compose logs app`의 마지막 부분. JWT_SECRET 형식, 관리자 설정 규칙, DB 비밀번호 순서로 확인 |
+| `.env`의 DB 비밀번호를 바꿨더니 앱이 DB에 못 붙음 | DB는 처음 만들어질 때의 비밀번호를 계속 쓴다. 원래 값으로 되돌린다 |
+| 빌드 중 멈추거나 `Killed` | `free -h`로 스왑(2GB)이 있는지 확인. 없으면 `bash deploy/setup-server.sh` 다시 실행 |
+| 디스크 부족 | `docker image prune -f`, 그래도 부족하면 `docker builder prune -f` (다음 빌드가 처음처럼 느려짐) |

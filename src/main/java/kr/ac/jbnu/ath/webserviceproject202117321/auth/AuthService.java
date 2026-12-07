@@ -53,7 +53,7 @@ public class AuthService {
         String email = normalizeEmail(request.email());
         String nickname = request.nickname().strip();
 
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > PASSWORD_MAX_BYTES) {
+        if (exceedsBcryptLimit(request.password())) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED,
                     "비밀번호가 너무 깁니다. 한글은 한 글자가 3바이트로 계산되어 72바이트를 넘을 수 없습니다.");
         }
@@ -74,7 +74,10 @@ public class AuthService {
     public LoginResponse login(LoginRequest request) {
         Optional<User> found = userRepository.findByEmail(normalizeEmail(request.email()));
         String hash = found.map(User::getPasswordHash).orElse(dummyHash);
-        boolean passwordMatches = passwordEncoder.matches(request.password(), hash);
+        // BCrypt는 비교할 때 앞 72바이트만 본다. 그대로 비교하면 72바이트짜리 비밀번호 뒤에 아무 글자나 붙여도 로그인된다.
+        // 72바이트가 넘는 비밀번호로는 가입할 수 없으므로, 그런 입력은 비교하지 않고 항상 실패로 처리한다
+        boolean passwordMatches = !exceedsBcryptLimit(request.password())
+                && passwordEncoder.matches(request.password(), hash);
         if (found.isEmpty() || !passwordMatches) {
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
@@ -90,6 +93,11 @@ public class AuthService {
         return userRepository.findById(authUser.id())
                 .map(UserResponse::from)
                 .orElseThrow(() -> new ApiException(ErrorCode.INVALID_TOKEN, "계정을 찾을 수 없습니다. 다시 로그인해 주세요."));
+    }
+
+    /** BCrypt가 실제로 쓰는 길이(72바이트)를 넘는지. 한글은 한 글자가 3바이트라 글자 수가 아니라 바이트로 센다 */
+    static boolean exceedsBcryptLimit(String password) {
+        return password.getBytes(StandardCharsets.UTF_8).length > PASSWORD_MAX_BYTES;
     }
 
     /** 앞뒤 공백 제거 + 소문자. "Tae@Mail.com"과 "tae@mail.com"을 같은 이메일로 본다 */

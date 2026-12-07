@@ -1,1 +1,62 @@
-services: { }
+# 루틴 스왑 실행 구성 (M2): 앱 + MySQL
+# 노트북(Docker Desktop)과 JCloud 서버에서 똑같이 쓴다.
+#   준비: .env 만들기 (서버: bash deploy/init-env.sh, 항목 설명은 .env.example)
+#   실행: docker compose up -d --build     상태: docker compose ps     로그: docker compose logs -f app
+# ${이름} 값은 모두 같은 폴더의 .env에서 읽는다. .env는 저장소에 올리지 않는다.
+name: routine-swap
+
+# 컨테이너 로그는 서비스마다 최대 10MB × 3개까지만 남긴다 (채점 기간 내내 켜 둬도 디스크 10GB를 채우지 않게)
+x-logging: &logging
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: mysql:8.4                 # MySQL 8 장기 지원(LTS) 버전
+    restart: unless-stopped          # 서버가 재부팅돼도 다시 뜬다 (직접 멈춘 경우만 제외)
+    logging: *logging
+    environment:
+      # 이 값으로 처음 뜰 때 DB와 계정을 만든다. 이미 만들어진 뒤에 .env를 바꿔도 반영되지 않는다
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?.env에 MYSQL_DATABASE가 없습니다}
+      MYSQL_USER: ${MYSQL_USER:?.env에 MYSQL_USER가 없습니다}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?.env에 MYSQL_PASSWORD가 없습니다}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?.env에 MYSQL_ROOT_PASSWORD가 없습니다}
+      TZ: Asia/Seoul
+    volumes:
+      - db-data:/var/lib/mysql       # 데이터는 이름 있는 볼륨에 저장 → 컨테이너를 지우고 다시 만들어도 유지
+    # ports를 일부러 적지 않는다: DB는 서버 밖(같은 내부망의 다른 학생 서버 포함)에 열지 않고 같은 compose의 app만 접속한다
+    healthcheck:
+      # 127.0.0.1(TCP)로 확인한다. 처음 초기화하는 동안 잠깐 뜨는 임시 서버(외부 접속 꺼짐)를 "준비됨"으로 착각하지 않게
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  app:
+    build: .
+    image: routine-swap-app
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy   # DB가 접속을 받을 수 있게 된 뒤에 앱을 시작한다
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # 앱은 compose 안의 이름 "db"로 MySQL에 접속한다 (application-prod.properties가 DB_* 값을 읽음)
+      DB_URL: "jdbc:mysql://db:3306/${MYSQL_DATABASE}?serverTimezone=Asia/Seoul&characterEncoding=UTF-8"
+      DB_USERNAME: ${MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?.env에 JWT_SECRET이 없습니다}
+      JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-120}
+      # 관리자 계정 (선택). 비어 있으면 만들지 않는다 (AdminAccountInitializer)
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NICKNAME: ${ADMIN_NICKNAME:-}
+    ports:
+      # 서버의 8080을 연다 (0.0.0.0). JCloud에서는 공인 주소 s.jedutools.io:5abcd 로 연결된다
+      - "${APP_PORT:-8080}:8080"
+
+volumes:
+  db-data:

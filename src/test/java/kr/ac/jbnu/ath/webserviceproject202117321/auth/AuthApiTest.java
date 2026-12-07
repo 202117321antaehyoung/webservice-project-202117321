@@ -170,6 +170,32 @@ class AuthApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.message").value("비밀번호를 입력해 주세요."));
     }
 
+    @Test
+    @DisplayName("입력 오류: 72바이트가 넘는 비밀번호(한글 30자 = 90바이트)로 로그인 → 가입된 이메일·없는 이메일 모두 401 INVALID_CREDENTIALS (서버 오류 500이 아님)")
+    void loginWithPasswordOver72Bytes() throws Exception {
+        signup("tae@example.com", PASSWORD, "태형").andExpect(status().isCreated());
+        String longPassword = "가".repeat(30);
+
+        login("tae@example.com", longPassword)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+        login("nobody@example.com", longPassword)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
+
+    @Test
+    @DisplayName("인증 위반: 정확히 72바이트인 비밀번호로 가입 → 그 비밀번호 뒤에 글자를 더 붙여 로그인 → 401 (BCrypt는 앞 72바이트만 비교하므로 서버가 따로 막음)")
+    void loginRejectsCharactersAfter72Bytes() throws Exception {
+        String password72Bytes = "가".repeat(23) + "a1b"; // 69바이트 + 3바이트 = 72바이트 (가입 가능한 최대 길이)
+        signup("tae@example.com", password72Bytes, "태형").andExpect(status().isCreated());
+        login("tae@example.com", password72Bytes).andExpect(status().isOk());
+
+        login("tae@example.com", password72Bytes + "아무거나")
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
+
     // ───────────── 토큰 검사 ─────────────
 
     @Test

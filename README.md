@@ -2,10 +2,14 @@
 
 웹서비스설계 Term Project · 202117321 안태형
 
-> 자기 루틴을 공개한 사용자들이 서로의 루틴으로 하루를 살아보고(따라 살기·교환),
-> 직접 살아본 사람만 하트를 줄 수 있어서 검증된 좋은 루틴이 위로 올라오는 서비스
+> 목표가 있는 사람들이 서로의 루틴을 끝까지 해 보고(따라 하기), 작성자끼리는 서로의 루틴을 며칠 맛봐 주며(교환),
+> 끝까지 해낸(완주한) 사람만 하트를 줄 수 있어서 효과가 검증된 루틴이 위로 올라오는 서비스
 
-**현재 상태: 개발 중 (M1 회원가입·로그인 완료)** · 진행 상황은 [docs/progress.md](docs/progress.md)
+루틴은 분야(공부·운동·생활 습관·마음 관리·하루 루틴), 한 줄 목표, 기간(작성자가 정함, 1~100일), 쉬는 날을 포함한 일차별 할 일로 이루어진다.
+교환은 작성자끼리 서로의 루틴을 1·3·7일 맛봐 주고 첫 후기를 주고받는 기능이고, 맛본 사람이 마음에 들면 따라 하기로 루틴 전체에 도전한다.
+목록에서는 하트 수와 함께 완주율(끝까지 해낸 비율)을 보여 주고, 완주율이 높은 루틴과 작성자에게는 검증 배지를 붙인다. 자세한 규칙은 [docs/design.md](docs/design.md).
+
+**현재 상태: 개발 중 (M1 회원가입·로그인 완료, M2 Docker 배포 구성 완료 → JCloud 배포 진행 중)** · 진행 상황은 [docs/progress.md](docs/progress.md)
 
 ## 문서
 
@@ -13,7 +17,7 @@
 |---|---|
 | [docs/design.md](docs/design.md) | 서비스 정의, 상태전이도, 업무 규칙, ERD, API 목록, 검증 계획, 화면 콘셉트, 알려진 제한사항 |
 | [docs/requirements.md](docs/requirements.md) | 과제 요구사항 체크리스트 |
-| [docs/jcloud.md](docs/jcloud.md) | JCloud 배포 가이드 |
+| [docs/jcloud.md](docs/jcloud.md) | JCloud 사용법과 이 프로젝트의 배포 순서(8장) |
 | [docs/progress.md](docs/progress.md) | 마일스톤과 결정 기록 |
 | [docs/ai-usage.md](docs/ai-usage.md) | AI 활용 기록 |
 
@@ -21,11 +25,11 @@
 
 - Java 21, Spring Boot 4.2 (Web MVC, Data JPA, Validation), Flyway
 - 인증: JWT(HS256, jjwt 0.13 — 과제 1에서 쓴 라이브러리) + HandlerInterceptor, 비밀번호 BCrypt (spring-security-crypto)
-- DB: 로컬·테스트는 H2 메모리 DB(MySQL 호환 모드), 운영은 MySQL
+- DB: 로컬·테스트는 H2 메모리 DB(MySQL 호환 모드), 운영은 MySQL 8.4
 - 화면: Spring Boot가 함께 내보내는 HTML + CSS + JavaScript (`src/main/resources/static`)
-- 배포: Docker, JCloud (M2에서 추가)
+- 배포: Docker(2단계 빌드: JDK 21로 빌드 → JRE 21로 실행) + Docker Compose(앱 + MySQL), JCloud(Ubuntu 24.04)
 
-## 로컬 실행
+## 실행 방법 1: 로컬 (설치할 것 최소)
 
 필요한 것: JDK 21 (IntelliJ: File > Project Structure > SDK > Download JDK, 버전 21)
 
@@ -41,7 +45,55 @@
 
 - 접속: http://localhost:8080 (첫 화면) · 회원가입 `/signup.html` · 로그인 `/login.html`
 - 별도 DB 설치 없이 H2 메모리 DB로 실행된다 (앱을 끄면 데이터가 사라짐)
-- DB 테이블은 앱이 시작할 때 Flyway가 `src/main/resources/db/migration`의 SQL을 순서대로 실행해서 만든다
+
+## 실행 방법 2: Docker (앱 + MySQL, 운영 서버와 같은 구성)
+
+필요한 것: Docker (Windows·macOS는 Docker Desktop). JDK는 필요 없다 (이미지 안에서 빌드)
+
+```sh
+# 1) .env 만들기: DB 비밀번호와 JWT 키를 무작위로 채운다 (Windows는 Git Bash에서 실행)
+bash deploy/init-env.sh
+# 2) 빌드하고 실행 (처음은 몇 분)
+docker compose up -d --build
+# 3) 상태와 로그
+docker compose ps
+docker compose logs -f app
+```
+
+- 접속: http://localhost:8080
+- 데이터는 Docker 볼륨에 저장되어 컨테이너를 다시 만들어도 남는다. 멈춤: `docker compose down`
+- JCloud 서버 배포는 [docs/jcloud.md 8장](docs/jcloud.md) 순서를 따른다
+
+## DB 초기화와 예시 데이터
+
+- 테이블은 앱이 시작할 때 Flyway가 `src/main/resources/db/migration`의 SQL을 순서대로 실행해서 만든다 (H2·MySQL 공통). 따로 실행할 SQL은 없다
+- Docker 실행의 DB를 처음 상태로 되돌리기: `docker compose down -v` (**데이터가 모두 지워짐**) → `docker compose up -d`
+- 예시 데이터(시연용 루틴 등)는 M6에서 추가한다
+
+## 환경변수
+
+운영(Docker) 실행에 필요한 항목은 [.env.example](.env.example)에 이름과 설명만 적혀 있다. 실제 값은 저장소에 넣지 않고 서버의 `.env`에만 둔다.
+
+| 이름 | 설명 |
+|---|---|
+| `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` | MySQL이 처음 뜰 때 만들 DB·계정. 앱도 같은 값으로 접속한다 |
+| `JWT_SECRET` | 로그인 토큰 서명 키. 64자리 16진수(`openssl rand -hex 32`). 없거나 형식이 틀리면 앱이 시작하지 않는다 |
+| `JWT_TTL_MINUTES` | 로그인 유지 시간(분), 기본 120 |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NICKNAME` | 관리자 계정 (선택). 아래 "관리자 계정" 참고 |
+| `APP_PORT` | 앱을 열 서버 포트, 기본 8080 |
+
+- `deploy/init-env.sh`가 `.env.example`을 복사하고 비밀값을 무작위로 채운다 (화면에 출력하지 않음)
+- 앱 자체가 읽는 값은 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`이고, `compose.yaml`이 위 값으로 채워 넘긴다. Docker 없이 jar를 직접 실행할 때는 이 다섯 개를 설정한다
+- 로컬 실행·테스트는 `application.properties`의 개발용 키를 쓴다 (비밀 아님)
+
+## 관리자 계정
+
+회원가입 API는 항상 일반 회원(USER)만 만든다. 관리자는 **서버 환경변수로만** 만들 수 있어서, 화면이나 API로 관리자 권한을 얻을 방법이 없다.
+
+- `.env`에 `ADMIN_EMAIL`·`ADMIN_PASSWORD`·`ADMIN_NICKNAME`을 채우고 앱을 시작하면 관리자 계정이 만들어진다 (회원가입과 같은 규칙으로 검사)
+- 이미 일반 회원으로 가입한 이메일이면, `ADMIN_PASSWORD`가 그 계정의 비밀번호와 맞을 때만 관리자로 바뀐다
+- 설정이 규칙에 맞지 않으면 앱이 시작하지 않고 로그에 이유가 나온다. 계정이 만들어진 뒤에는 `ADMIN_PASSWORD`를 지워도 된다
+- 채점용 역할별 테스트 계정은 저장소가 아니라 LMS 제출란에 적는다
 
 ## 지금 쓸 수 있는 API
 
@@ -61,12 +113,4 @@
 
 - 결과 보고서: `build/reports/tests/test/index.html`
 - 테스트마다 실제 스프링 앱과 H2 DB를 띄워 HTTP 요청으로 검사한다. 정상 처리, 인증·권한 위반, 입력 오류, 중복 요청(동시 요청 포함)을 다룬다
-
-## 환경변수
-
-운영(JCloud) 실행에 필요한 항목은 [.env.example](.env.example)에 이름과 설명만 적혀 있다. 실제 값은 저장소에 넣지 않는다.
-
-- `JWT_SECRET`은 64자리 16진수여야 한다 (`openssl rand -hex 32`). 없거나 형식이 틀리면 앱이 시작하지 않는다
-- 로컬 실행·테스트는 `application.properties`의 개발용 키를 쓴다 (비밀 아님)
-
-> 배포 방법, 운영 DB 초기화, 예시 데이터, 테스트 계정 안내는 개발이 진행되면서 채운다.
+- Docker 이미지 빌드는 테스트를 돌리지 않는다. 배포 전에 노트북에서 테스트를 통과시킨 뒤 푸시한다

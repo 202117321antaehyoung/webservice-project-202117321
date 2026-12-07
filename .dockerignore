@@ -1,0 +1,18 @@
+# Docker 빌드에 보낼 필요가 없는 파일 (빌드가 빨라지고, 이미지에 들어갈 위험이 없어짐)
+.git
+.gradle
+.idea
+build
+out
+bin
+docs
+deploy
+*.iml
+HELP.md
+
+# 비밀정보는 빌드에 절대 보내지 않는다
+.env
+.env.*
+*.pem
+*.key
+*.p12
