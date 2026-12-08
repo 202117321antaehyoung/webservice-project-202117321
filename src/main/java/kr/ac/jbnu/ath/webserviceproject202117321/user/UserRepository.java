@@ -17,6 +17,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** 닉네임은 대소문자를 구분하지 않고 중복을 검사한다 (운영 DB인 MySQL의 기본 비교 방식과 맞춤) */
     boolean existsByNicknameIgnoreCase(String nickname);
 
+    /** 닉네임으로 사람 찾기 (친구 요청). 가입 규칙과 같게 대소문자를 구분하지 않는다 */
+    Optional<User> findByNicknameIgnoreCase(String nickname);
+
     /**
      * 사용자 행을 잠그고 읽는다 (SELECT … FOR UPDATE, 비관적 잠금).
      * "동시 도전 10개" 같은 개수 규칙은 유니크 제약으로 막을 수 없어서, 개수를 세기 전에 이 잠금을 먼저 건다.
