@@ -1,11 +1,15 @@
 package kr.ac.jbnu.ath.webserviceproject202117321.support;
 
+import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import com.jayway.jsonpath.JsonPath;
@@ -127,5 +131,38 @@ public abstract class ApiTestSupport {
     /** 테스트 시계 기준 오늘 */
     protected LocalDate today() {
         return LocalDate.now(clock);
+    }
+
+    /** 도전의 n일차 할 일을 모두 체크하고 그 일차를 완료한다 (오늘이 n일차여야 함) */
+    protected void passDay(String token, long trialId, int dayNo) throws Exception {
+        String detail = body(mockMvc.perform(get("/api/trials/{id}", trialId).header(AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk()));
+        List<Number> itemIds = JsonPath.read(detail, "$.days[" + (dayNo - 1) + "].items[*].id");
+        for (Number itemId : itemIds) {
+            mockMvc.perform(patch("/api/trials/{id}/items/{itemId}", trialId, itemId.longValue())
+                            .header(AUTHORIZATION, bearer(token))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json("checked", true)))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(post("/api/trials/{id}/days/{dayNo}/complete", trialId, dayNo)
+                        .header(AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk());
+    }
+
+    /** 그만두기 요청 (시작 전이면 취소, 시작 후면 중도 포기) */
+    protected ResultActions quitTrial(String token, long trialId) throws Exception {
+        return mockMvc.perform(post("/api/trials/{id}/quit", trialId).header(AUTHORIZATION, bearer(token)));
+    }
+
+    /** 후기·하트 요청 (결과 검사는 부른 쪽에서) */
+    protected ResultActions reviewRequest(String token, long trialId, Boolean hearted, String comment) throws Exception {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("hearted", hearted);
+        request.put("comment", comment);
+        return mockMvc.perform(post("/api/trials/{id}/review", trialId)
+                .header(AUTHORIZATION, bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(toJson(request)));
     }
 }

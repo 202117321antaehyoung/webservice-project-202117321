@@ -20,6 +20,13 @@ public interface TrialRepository extends JpaRepository<Trial, Long> {
     @Query("select t from Trial t where t.id = :id")
     Optional<Trial> findByIdForUpdate(@Param("id") Long id);
 
+    /**
+     * 도전이 어느 루틴의 것인지 번호만 읽는다 (도전 엔티티를 불러오지 않음).
+     * 후기 저장은 잠금 순서(사용자 → 루틴 → 도전)를 지키려고, 도전을 잠그기 전에 루틴부터 잠가야 해서 쓴다
+     */
+    @Query("select t.routineId from Trial t where t.id = :id")
+    Optional<Long> findRoutineIdById(@Param("id") Long id);
+
     /** 내 도전 전체 (최근에 시작한 순) */
     List<Trial> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
 

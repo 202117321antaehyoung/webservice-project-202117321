@@ -2,36 +2,54 @@ package kr.ac.jbnu.ath.webserviceproject202117321.routine;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import kr.ac.jbnu.ath.webserviceproject202117321.auth.AuthUser;
 import kr.ac.jbnu.ath.webserviceproject202117321.common.error.ApiException;
 import kr.ac.jbnu.ath.webserviceproject202117321.common.error.ErrorCode;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.RoutineDraft.DayPlan;
+import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.AuthorRecordResponse;
+import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.OwnerResponse;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutineDetailResponse;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutinePageResponse;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutineRequest;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutineSummaryResponse;
+import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.UserRoutinesResponse;
+import kr.ac.jbnu.ath.webserviceproject202117321.stats.DayStat;
+import kr.ac.jbnu.ath.webserviceproject202117321.stats.EndedTrials;
+import kr.ac.jbnu.ath.webserviceproject202117321.stats.PublicRoutineQuery;
+import kr.ac.jbnu.ath.webserviceproject202117321.stats.RoutineStats;
+import kr.ac.jbnu.ath.webserviceproject202117321.stats.StatsRules;
+import kr.ac.jbnu.ath.webserviceproject202117321.stats.StatsService;
+import kr.ac.jbnu.ath.webserviceproject202117321.stats.Title;
 import kr.ac.jbnu.ath.webserviceproject202117321.trial.TrialRepository;
 import kr.ac.jbnu.ath.webserviceproject202117321.user.User;
 import kr.ac.jbnu.ath.webserviceproject202117321.user.UserRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Slice;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 루틴 등록·조회·수정·삭제·공개 전환 (design.md 6장 "루틴").
  * 검사 순서: (인터셉터가 로그인 확인) → 대상이 있는지 → 소유권(작성자인지) → 상태 → 입력 규칙 → 저장
+ * 목록·상세에는 통계(완주율·달성률·검증 배지 등)와 작성자 칭호를 붙인다 (M3-3, 계산은 StatsService).
  */
 @Service
 @RequiredArgsConstructor
 public class RoutineService {
 
     static final int PAGE_SIZE = 20;
+
+    /** 목록 정렬 기준: 새 루틴 / 누적 인기 / 이번 주 인기 */
+    private static final Set<String> SORTS = Set.of("new", "total", "weekly");
 
     /** 내 루틴 목록에 보여 줄 상태 (삭제한 것만 뺌) */
     private static final EnumSet<RoutineStatus> MY_STATUSES =
@@ -41,6 +59,7 @@ public class RoutineService {
     private final RoutineItemRepository routineItemRepository;
     private final UserRepository userRepository;
     private final TrialRepository trialRepository;
+    private final StatsService statsService;
     private final Clock clock;
 
     // ───────────── 등록·수정·삭제 ─────────────
@@ -57,7 +76,7 @@ public class RoutineService {
         Routine routine = routineRepository.save(Routine.create(owner, draft, now()));
         routineItemRepository.insertAll(routine.getId(), draft.days());
 
-        return RoutineDetailResponse.of(routine, draft.days(), true);
+        return detailOf(routine, draft.days(), true);
     }
 
     /**
@@ -83,7 +102,7 @@ public class RoutineService {
         routine.update(draft, now());
         routineItemRepository.deleteByRoutineId(routine.getId());
         routineItemRepository.insertAll(routine.getId(), draft.days());
-        return RoutineDetailResponse.of(routine, draft.days(), true);
+        return detailOf(routine, draft.days(), true);
     }
 
     /** 공개·비공개 전환. PUBLIC ↔ PRIVATE만 가능 (숨김은 관리자 기능) */
@@ -98,7 +117,7 @@ public class RoutineService {
             throw new ApiException(ErrorCode.STATE_CONFLICT, "관리자가 숨긴 루틴은 공개 여부를 바꿀 수 없습니다.");
         }
         routine.changeVisibility(visibility, now());
-        return RoutineDetailResponse.of(routine, routineItemRepository.findDays(routine.getId(),
+        return detailOf(routine, routineItemRepository.findDays(routine.getId(),
                 routine.getDurationDays()), true);
     }
 
@@ -123,59 +142,120 @@ public class RoutineService {
     /** 상세. 공개 루틴은 누구나, 비공개·숨김 루틴은 작성자만 (다른 사람에게는 없는 것처럼 404) */
     @Transactional(readOnly = true)
     public RoutineDetailResponse detail(Long routineId, AuthUser user) {
-        Routine routine = findVisibleToOwner(routineId);
+        Routine routine = findViewable(routineId, user);
         boolean mine = user != null && routine.isOwnedBy(user.id());
-        if (routine.getStatus() != RoutineStatus.PUBLIC && !mine) {
-            throw notFound();
-        }
         List<DayPlan> days = routineItemRepository.findDays(routine.getId(), routine.getDurationDays());
-        return RoutineDetailResponse.of(routine, days, mine);
+        return detailOf(routine, days, mine);
     }
 
-    /** 공개 목록 (20개씩). sort: new = 새로 올린 순, total = 하트 많은 순 (이번 주 인기는 M3-3에서 추가) */
+    /**
+     * 공개 목록 (20개씩). sort: new = 새로 올린 순, total = 하트 많은 순, weekly = 최근 7일 하트 많은 순.
+     * 인기 순은 하트 수가 같으면 검증된 루틴 → 달성률을 %로 보여 주는 루틴 → 달성률 높은 순 → 새로 올린 순.
+     * 통계로 정렬해야 해서 순서는 SQL 한 번(StatsRepository)으로 정하고, 그 쪽의 루틴만 읽어 온다.
+     */
     @Transactional(readOnly = true)
     public RoutinePageResponse list(String sort, Category category, Integer minDays, Integer maxDays,
-                                    Integer maxMinutes, int page) {
+                                    Integer maxMinutes, boolean verifiedOnly, int page) {
+        if (!SORTS.contains(sort)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "정렬 기준은 new, total, weekly 중 하나여야 합니다.");
+        }
         validateFilters(minDays, maxDays, maxMinutes, page);
-        Sort order = switch (sort) {
-            case "new" -> Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
-            case "total" -> Sort.by(Sort.Order.desc("heartCount"), Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
-            default -> throw new ApiException(ErrorCode.VALIDATION_FAILED, "정렬 기준은 new 또는 total이어야 합니다.");
-        };
 
-        Slice<Routine> slice = routineRepository.search(RoutineStatus.PUBLIC, category, minDays, maxDays,
-                maxMinutes, PageRequest.of(page, PAGE_SIZE, order));
-        List<RoutineSummaryResponse> items = slice.getContent().stream().map(RoutineSummaryResponse::from).toList();
-        return new RoutinePageResponse(items, page, slice.hasNext());
+        List<Long> ids = statsService.publicRoutineIds(new PublicRoutineQuery(sort,
+                category == null ? null : category.name(), minDays, maxDays, maxMinutes, verifiedOnly,
+                page, PAGE_SIZE));
+        boolean hasNext = ids.size() > PAGE_SIZE; // 하나 더 읽어서 다음 쪽이 있는지 안다
+        List<Long> pageIds = hasNext ? ids.subList(0, PAGE_SIZE) : ids;
+
+        // 그 쪽의 루틴을 작성자와 함께 한 번에 읽고, SQL이 정한 순서대로 다시 놓는다
+        Map<Long, Routine> byId = routineRepository.findWithOwnerByIdIn(pageIds).stream()
+                .collect(Collectors.toMap(Routine::getId, Function.identity()));
+        List<Routine> routines = pageIds.stream().map(byId::get).toList();
+        return new RoutinePageResponse(summariesOf(routines), page, hasNext);
     }
 
     /** 내 루틴 전체 (비공개·숨김 포함, 삭제한 것은 뺌) */
     @Transactional(readOnly = true)
     public List<RoutineSummaryResponse> myRoutines(AuthUser user) {
-        return routineRepository.findByOwner(user.id(), MY_STATUSES).stream()
-                .map(RoutineSummaryResponse::from).toList();
+        return summariesOf(routineRepository.findByOwner(user.id(), MY_STATUSES));
     }
 
-    /** 한 사용자의 공개 루틴 (작성자 기록은 M3-3에서 추가) */
+    /** 사용자별 페이지: 그 사람(칭호·검증 여부) + 작성자 기록(자기 루틴들을 합친 끝난 도전) + 공개 루틴 */
     @Transactional(readOnly = true)
-    public List<RoutineSummaryResponse> userRoutines(Long userId) {
-        if (!userRepository.existsById(userId)) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "사용자를 찾을 수 없습니다.");
-        }
-        return routineRepository.findByOwner(userId, EnumSet.of(RoutineStatus.PUBLIC)).stream()
-                .map(RoutineSummaryResponse::from).toList();
+    public UserRoutinesResponse userRoutines(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "사용자를 찾을 수 없습니다."));
+        EndedTrials record = statsService.authorRecordOf(userId);
+        OwnerResponse owner = OwnerResponse.of(user, statsService.titleOf(userId),
+                record.verified(StatsRules.VERIFIED_AUTHOR_MIN));
+        List<RoutineSummaryResponse> routines =
+                summariesOf(routineRepository.findByOwner(userId, EnumSet.of(RoutineStatus.PUBLIC)));
+        return new UserRoutinesResponse(owner, AuthorRecordResponse.from(record), routines);
     }
 
-    // ───────────── 공통 검사 ─────────────
-
-    /** 루틴을 찾는다. 없거나 삭제(DELETED)된 루틴은 404 */
-    private Routine findVisibleToOwner(Long routineId) {
+    /**
+     * 볼 수 있는 루틴을 찾는다: 공개 루틴은 누구나, 비공개·숨김 루틴은 작성자만.
+     * 없거나 삭제됐거나 볼 권한이 없으면 404 (비공개 루틴이 있다는 것도 알려 주지 않음). 후기 목록도 이 규칙을 쓴다
+     */
+    @Transactional(readOnly = true)
+    public Routine findViewable(Long routineId, AuthUser viewer) {
         Routine routine = routineRepository.findById(routineId).orElseThrow(RoutineService::notFound);
-        if (routine.getStatus() == RoutineStatus.DELETED) {
+        boolean mine = viewer != null && routine.isOwnedBy(viewer.id());
+        if (routine.getStatus() == RoutineStatus.DELETED || routine.getStatus() != RoutineStatus.PUBLIC && !mine) {
             throw notFound();
         }
         return routine;
     }
+
+    // ───────────── 응답 만들기 (통계 붙이기) ─────────────
+
+    /**
+     * 루틴 여러 개의 요약 + 통계 + 작성자(칭호·검증 여부).
+     * 루틴이 20개여도 통계는 쿼리 몇 번(루틴별 묶어 세기 3번 + 작성자별 2번)으로 끝난다
+     */
+    private List<RoutineSummaryResponse> summariesOf(List<Routine> routines) {
+        List<Long> ids = routines.stream().map(Routine::getId).toList();
+        Map<Long, RoutineStats> stats = statsService.routineStats(ids);
+        Map<Long, OwnerResponse> owners = ownersOf(routines.stream().map(Routine::getOwner).toList());
+        List<RoutineSummaryResponse> result = new ArrayList<>(routines.size());
+        for (Routine routine : routines) {
+            result.add(RoutineSummaryResponse.of(routine, stats.get(routine.getId()),
+                    owners.get(routine.getOwner().getId())));
+        }
+        return result;
+    }
+
+    /** 상세 + 통계 + 일차별 달성률(할 일이 있는 일차마다, 맞은 사람이 없으면 0명) */
+    private RoutineDetailResponse detailOf(Routine routine, List<DayPlan> days, boolean mine) {
+        Map<Integer, DayStat> statByDay = new HashMap<>();
+        for (DayStat stat : statsService.dayStats(routine.getId())) {
+            statByDay.put(stat.dayNo(), stat);
+        }
+        List<DayStat> dayStats = days.stream()
+                .filter(day -> !day.rest())
+                .map(day -> statByDay.getOrDefault(day.dayNo(), new DayStat(day.dayNo(), 0, 0)))
+                .toList();
+
+        RoutineStats stats = statsService.routineStats(routine.getId());
+        OwnerResponse owner = ownersOf(List.of(routine.getOwner())).get(routine.getOwner().getId());
+        return RoutineDetailResponse.of(routine, days, mine, stats, owner, dayStats);
+    }
+
+    /** 작성자들의 닉네임 + 칭호 + 검증 여부 (사람이 여러 명이어도 쿼리 2번) */
+    private Map<Long, OwnerResponse> ownersOf(Collection<User> users) {
+        Set<Long> ids = users.stream().map(User::getId).collect(Collectors.toSet());
+        Map<Long, Title> titles = statsService.titles(ids);
+        Map<Long, EndedTrials> records = statsService.authorRecords(ids);
+        Map<Long, OwnerResponse> result = new HashMap<>();
+        for (User user : users) {
+            EndedTrials record = records.getOrDefault(user.getId(), EndedTrials.NONE);
+            result.put(user.getId(), OwnerResponse.of(user, titles.get(user.getId()),
+                    record.verified(StatsRules.VERIFIED_AUTHOR_MIN)));
+        }
+        return result;
+    }
+
+    // ───────────── 공통 검사 ─────────────
 
     /**
      * 바꿀 루틴을 잠그고 찾는다 (SELECT … FOR UPDATE). 없거나 삭제된 루틴은 404.

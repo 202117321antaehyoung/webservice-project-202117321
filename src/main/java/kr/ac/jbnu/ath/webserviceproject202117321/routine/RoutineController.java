@@ -10,6 +10,7 @@ import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutineDetailRespon
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutinePageResponse;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutineRequest;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutineSummaryResponse;
+import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.UserRoutinesResponse;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.VisibilityRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -38,8 +39,9 @@ public class RoutineController {
                                     @RequestParam(required = false) Integer minDays,
                                     @RequestParam(required = false) Integer maxDays,
                                     @RequestParam(required = false) Integer maxMinutes,
+                                    @RequestParam(defaultValue = "false") boolean verified,
                                     @RequestParam(defaultValue = "0") int page) {
-        return routineService.list(sort, category, minDays, maxDays, maxMinutes, page);
+        return routineService.list(sort, category, minDays, maxDays, maxMinutes, verified, page);
     }
 
     /** 공개 API지만 로그인했으면 작성자인지 확인해서 비공개 루틴도 보여 준다 */
@@ -51,7 +53,7 @@ public class RoutineController {
 
     @PublicApi
     @GetMapping("/api/users/{userId}/routines")
-    public List<RoutineSummaryResponse> userRoutines(@PathVariable Long userId) {
+    public UserRoutinesResponse userRoutines(@PathVariable Long userId) {
         return routineService.userRoutines(userId);
     }
 

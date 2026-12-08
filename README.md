@@ -12,7 +12,7 @@
 
 **배포 주소: http://s.jedutools.io:51053** (JCloud, 12/7 첫 배포. 주소가 HTTP라서 다른 곳에서 쓰는 비밀번호는 쓰지 마세요)
 
-**현재 상태: 개발 중 (M1 회원가입·로그인, M2 JCloud 배포 완료 → 다음은 M3 루틴 만들기·목록·따라 하기)** · 진행 상황은 [docs/progress.md](docs/progress.md)
+**현재 상태: 개발 중 (M1 회원가입·로그인, M2 JCloud 배포 완료, M3 루틴·따라 하기·후기·하트·통계·칭호 API 완료 → 다음은 M3 화면)** · 진행 상황은 [docs/progress.md](docs/progress.md)
 
 ## 문서
 

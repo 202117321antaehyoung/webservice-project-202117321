@@ -10,10 +10,13 @@ import java.util.Map;
 import kr.ac.jbnu.ath.webserviceproject202117321.auth.AuthUser;
 import kr.ac.jbnu.ath.webserviceproject202117321.common.error.ApiException;
 import kr.ac.jbnu.ath.webserviceproject202117321.common.error.ErrorCode;
+import kr.ac.jbnu.ath.webserviceproject202117321.review.ReviewService;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.Routine;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.RoutineItemRepository;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.RoutineRepository;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.RoutineStatus;
+import kr.ac.jbnu.ath.webserviceproject202117321.stats.StatsService;
+import kr.ac.jbnu.ath.webserviceproject202117321.stats.dto.DayStatResponse;
 import kr.ac.jbnu.ath.webserviceproject202117321.trial.TrialDayRepository.DayRecord;
 import kr.ac.jbnu.ath.webserviceproject202117321.trial.TrialItemRepository.DayCount;
 import kr.ac.jbnu.ath.webserviceproject202117321.trial.TrialItemRepository.ItemRecord;
@@ -46,6 +49,8 @@ public class TrialService {
     private final RoutineRepository routineRepository;
     private final RoutineItemRepository routineItemRepository;
     private final UserRepository userRepository;
+    private final StatsService statsService;
+    private final ReviewService reviewService;
     private final Clock clock;
 
     // ───────────── 시작 ─────────────
@@ -264,9 +269,25 @@ public class TrialService {
         }
     }
 
+    /**
+     * 상세 응답: 일차별 체크리스트 + 오늘 일차의 전체 달성률(진행 중이고 할 일이 있는 날만) + 후기 상태.
+     * 오늘 일차 전체 달성률은 이 루틴의 오늘 일차를 맞은 사람들(나 포함) 중 완료한 사람의 비율이다
+     */
     private TrialDetailResponse detailOf(Trial trial, LocalDate today) {
-        return TrialDetailResponse.of(trial, today,
-                trialDayRepository.findAll(trial.getId()), trialItemRepository.findAll(trial.getId()));
+        List<DayRecord> records = trialDayRepository.findAll(trial.getId());
+
+        DayStatResponse todayStat = null;
+        boolean inProgress = trial.statusOn(today) == TrialStatus.ACTIVE && !trial.isBeforeStart(today);
+        if (inProgress) {
+            int todayDayNo = trial.dayNoOn(today);
+            boolean workDay = records.stream().anyMatch(record -> record.dayNo() == todayDayNo); // 쉬는 날은 기록 행이 없음
+            if (workDay) {
+                todayStat = DayStatResponse.from(statsService.dayStat(trial.getRoutineId(), todayDayNo));
+            }
+        }
+
+        return TrialDetailResponse.of(trial, today, records, trialItemRepository.findAll(trial.getId()),
+                todayStat, reviewService.statusOf(trial, today));
     }
 
     /** 진행 중(오늘 일차 있음) → 예정 → 끝난 것. 진행 중·예정은 시작일이 빠른 순, 끝난 것은 최근에 끝난 순 */

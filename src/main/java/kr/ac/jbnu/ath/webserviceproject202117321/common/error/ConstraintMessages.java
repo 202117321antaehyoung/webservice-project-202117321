@@ -24,7 +24,10 @@ final class ConstraintMessages {
             // M3-2 도전. 같은 사람의 시작 요청은 사용자 행 잠금으로 한 줄로 서므로, 아래는 그래도 뚫렸을 때의 최종 방어선
             "uk_trials_active_key", "이미 이 루틴에 도전하고 있습니다. 진행 중인 도전이 끝나면 다시 시작할 수 있습니다.",
             "uk_trial_days_trial_day", "이미 처리된 일차입니다. 새로고침 후 다시 확인해 주세요.",
-            "uk_trial_items_day_position", "이미 만들어진 체크리스트입니다. 새로고침 후 다시 확인해 주세요."
+            "uk_trial_items_day_position", "이미 만들어진 체크리스트입니다. 새로고침 후 다시 확인해 주세요.",
+            // M3-3 후기·하트. 같은 사람의 후기 요청은 사용자 행 잠금으로 한 줄로 서므로, 아래는 그래도 뚫렸을 때의 최종 방어선
+            "uk_reviews_trial", "이미 후기를 남긴 도전입니다.",
+            "uk_reviews_heart_key", "이 루틴에는 이미 하트를 주었습니다. 하트는 같은 루틴에 한 번만 줄 수 있습니다."
     );
 
     private ConstraintMessages() {

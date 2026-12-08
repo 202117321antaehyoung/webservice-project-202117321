@@ -238,7 +238,7 @@ class RoutineApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.status").value("PRIVATE"));
 
         mockMvc.perform(get("/api/routines")).andExpect(jsonPath("$.items", hasSize(0)));
-        mockMvc.perform(get("/api/users/{userId}/routines", taeId)).andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(get("/api/users/{userId}/routines", taeId)).andExpect(jsonPath("$.routines", hasSize(0)));
         mockMvc.perform(get("/api/routines/{id}", id))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));

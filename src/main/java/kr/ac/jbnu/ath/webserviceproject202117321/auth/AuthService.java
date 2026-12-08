@@ -15,6 +15,7 @@ import kr.ac.jbnu.ath.webserviceproject202117321.auth.jwt.IssuedToken;
 import kr.ac.jbnu.ath.webserviceproject202117321.auth.jwt.JwtProvider;
 import kr.ac.jbnu.ath.webserviceproject202117321.common.error.ApiException;
 import kr.ac.jbnu.ath.webserviceproject202117321.common.error.ErrorCode;
+import kr.ac.jbnu.ath.webserviceproject202117321.stats.StatsService;
 import kr.ac.jbnu.ath.webserviceproject202117321.user.User;
 import kr.ac.jbnu.ath.webserviceproject202117321.user.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -30,16 +31,18 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
+    private final StatsService statsService;
     private final Clock clock;
 
     /** 없는 이메일로 로그인할 때도 해시 비교를 한 번 해서, 응답 시간 차이로 가입 여부가 드러나지 않게 한다 */
     private final String dummyHash;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                       JwtProvider jwtProvider, Clock clock) {
+                       JwtProvider jwtProvider, StatsService statsService, Clock clock) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtProvider = jwtProvider;
+        this.statsService = statsService;
         this.clock = clock;
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
@@ -66,7 +69,7 @@ public class AuthService {
 
         String passwordHash = passwordEncoder.encode(request.password());
         User user = userRepository.save(User.signUp(email, passwordHash, nickname, LocalDateTime.now(clock)));
-        return UserResponse.from(user);
+        return UserResponse.of(user, null); // 막 가입한 사람은 도전 기록이 없어서 칭호도 없다
     }
 
     /** 로그인. 이메일이 없는 경우와 비밀번호가 틀린 경우를 같은 응답으로 돌려준다 (어느 쪽이 틀렸는지 알려 주지 않음) */
@@ -84,14 +87,15 @@ public class AuthService {
 
         User user = found.get();
         IssuedToken token = jwtProvider.issue(user.getId());
-        return new LoginResponse(token.value(), "Bearer", token.expiresInSeconds(), UserResponse.from(user));
+        return new LoginResponse(token.value(), "Bearer", token.expiresInSeconds(),
+                UserResponse.of(user, statsService.titleOf(user.getId())));
     }
 
     /** 내 정보. 인터셉터가 이미 확인한 사용자지만, 이메일 등 최신 값을 DB에서 다시 읽는다 */
     @Transactional(readOnly = true)
     public UserResponse me(AuthUser authUser) {
         return userRepository.findById(authUser.id())
-                .map(UserResponse::from)
+                .map(user -> UserResponse.of(user, statsService.titleOf(user.getId())))
                 .orElseThrow(() -> new ApiException(ErrorCode.INVALID_TOKEN, "계정을 찾을 수 없습니다. 다시 로그인해 주세요."));
     }
 
