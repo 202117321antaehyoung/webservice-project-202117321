@@ -17,6 +17,7 @@ import kr.ac.jbnu.ath.webserviceproject202117321.trial.TrialStatus;
  * @param todayDayNo 오늘이 몇 일차인지. 진행 중(시작일~마지막 일차)일 때만 값이 있다
  * @param todayRest  오늘 일차가 쉬는 날인지
  * @param todayDone  오늘 일차를 완료했는지
+ * @param swapId     교환 도전이면 그 교환 번호 (따라 하기는 null, M4-2)
  */
 public record TrialSummaryResponse(
         Long id,
@@ -26,6 +27,7 @@ public record TrialSummaryResponse(
         String categoryLabel,
         TrialMode mode,
         TrialScope scope,
+        Long swapId,
         int durationDays,
         LocalDate startDate,
         LocalDate endDate,
@@ -62,7 +64,7 @@ public record TrialSummaryResponse(
 
         return new TrialSummaryResponse(trial.getId(), trial.getRoutineId(), trial.getRoutineTitle(),
                 trial.getCategory(), trial.getCategory().label(), trial.getMode(), trial.getScope(),
-                trial.getDurationDays(), trial.getStartDate(), trial.getEndDate(),
+                trial.getSwapId(), trial.getDurationDays(), trial.getStartDate(), trial.getEndDate(),
                 status, statusLabel(trial, status, upcoming), upcoming, todayDayNo, todayRest, todayDone,
                 trial.getWorkDays(), trial.getDoneDays(), trial.achievementRate(), endedAt, trial.getCreatedAt());
     }

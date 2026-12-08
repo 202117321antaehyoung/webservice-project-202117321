@@ -30,7 +30,9 @@ final class ConstraintMessages {
             Map.entry("uk_reviews_trial", "이미 후기를 남긴 도전입니다."),
             Map.entry("uk_reviews_heart_key", "이 루틴에는 이미 하트를 주었습니다. 하트는 같은 루틴에 한 번만 줄 수 있습니다."),
             // M4-1 친구. 같은 두 사람의 요청은 사용자 행 잠금으로 한 줄로 서므로, 아래는 그래도 뚫렸을 때의 최종 방어선
-            Map.entry("uk_friendships_pair_key", "두 사람 사이에 이미 친구 요청이 있습니다. 새로고침 후 다시 확인해 주세요.")
+            Map.entry("uk_friendships_pair_key", "두 사람 사이에 이미 친구 요청이 있습니다. 새로고침 후 다시 확인해 주세요."),
+            // M4-2 교환. 같은 두 사람의 교환 요청은 사용자 행 잠금으로 한 줄로 서므로, 아래는 그래도 뚫렸을 때의 최종 방어선
+            Map.entry("uk_swaps_active_key", "두 사람 사이에 진행 중인 교환이 이미 있습니다. 새로고침 후 다시 확인해 주세요.")
     );
 
     private ConstraintMessages() {

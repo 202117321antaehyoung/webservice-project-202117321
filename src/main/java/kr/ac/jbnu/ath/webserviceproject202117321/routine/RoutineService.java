@@ -30,6 +30,7 @@ import kr.ac.jbnu.ath.webserviceproject202117321.stats.RoutineStats;
 import kr.ac.jbnu.ath.webserviceproject202117321.stats.StatsRules;
 import kr.ac.jbnu.ath.webserviceproject202117321.stats.StatsService;
 import kr.ac.jbnu.ath.webserviceproject202117321.stats.Title;
+import kr.ac.jbnu.ath.webserviceproject202117321.swap.SwapRepository;
 import kr.ac.jbnu.ath.webserviceproject202117321.trial.TrialRepository;
 import kr.ac.jbnu.ath.webserviceproject202117321.user.User;
 import kr.ac.jbnu.ath.webserviceproject202117321.user.UserRepository;
@@ -59,6 +60,7 @@ public class RoutineService {
     private final RoutineItemRepository routineItemRepository;
     private final UserRepository userRepository;
     private final TrialRepository trialRepository;
+    private final SwapRepository swapRepository;
     private final StatsService statsService;
     private final Clock clock;
 
@@ -130,7 +132,8 @@ public class RoutineService {
     public void delete(Long routineId, AuthUser user) {
         Routine routine = findForChange(routineId);
         requireOwner(routine, user);
-        if (trialRepository.existsByRoutineId(routine.getId())) {
+        // 도전 기록이나 교환 신청(M4-2)이 이 루틴을 가리키면 지우지 않고 DELETED로 남긴다 (지우면 FK가 깨짐)
+        if (trialRepository.existsByRoutineId(routine.getId()) || swapRepository.existsByRoutineId(routine.getId())) {
             routine.markDeleted(now());
         } else {
             routineRepository.delete(routine);

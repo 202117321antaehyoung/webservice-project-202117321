@@ -1,6 +1,7 @@
 package kr.ac.jbnu.ath.webserviceproject202117321.trial;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,6 +37,12 @@ public interface TrialRepository extends JpaRepository<Trial, Long> {
     long countByUserIdAndStatus(Long userId, TrialStatus status);
 
     boolean existsByUserIdAndRoutineIdAndStatus(Long userId, Long routineId, TrialStatus status);
+
+    /** 교환 한 건의 도전 (수락 뒤 2건) */
+    List<Trial> findBySwapId(Long swapId);
+
+    /** 여러 교환의 도전을 한 번에 (내 교환 목록) */
+    List<Trial> findBySwapIdIn(Collection<Long> swapIds);
 
     /** 이 루틴에 도전 기록이 하나라도 있는지 (루틴 삭제·수정 규칙에 씀) */
     boolean existsByRoutineId(Long routineId);

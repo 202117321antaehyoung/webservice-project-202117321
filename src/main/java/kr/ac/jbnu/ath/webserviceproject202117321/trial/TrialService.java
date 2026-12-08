@@ -259,8 +259,25 @@ public class TrialService {
         return trial.dayNoOn(today);
     }
 
-    /** 끝 처리: DB에는 ACTIVE인데 마지막 일차의 날짜가 지난 내 도전을 COMPLETED로 바꾼다 */
-    private void settleOverdue(Long userId, LocalDate today) {
+    // ───────────── 교환 (M4-2, SwapService가 부름) ─────────────
+
+    /**
+     * 교환 도전 1건 시작: 도전 + 일차 기록 + 상대 루틴의 앞 N일 체크리스트 스냅샷.
+     * 잠금(두 사용자 → 교환 → 루틴)과 조건 검사(동시 10개, 같은 루틴 1개)는 부르는 쪽이 먼저 끝낸다.
+     * 부르는 쪽 트랜잭션에 함께 묶여서, 두 번째 도전에서 실패하면 첫 번째 도전과 교환 수락까지 모두 되돌려진다.
+     */
+    public Trial startSwapTrial(Long userId, Routine routine, Long swapId, LocalDate startDate, int swapDays,
+                                LocalDateTime now) {
+        List<Integer> workDayNos = routineItemRepository.findWorkDayNos(routine.getId(), swapDays); // 앞 N일 중 할 일이 있는 일차
+        Trial trial = trialRepository.save(Trial.forSwap(userId, routine, swapId, startDate, swapDays,
+                workDayNos.size(), now));
+        trialDayRepository.insertAll(trial.getId(), startDate, workDayNos);
+        trialItemRepository.copyFromRoutine(trial.getId(), routine.getId(), swapDays); // 1~N일차만 복사
+        return trial;
+    }
+
+    /** 끝 처리: DB에는 ACTIVE인데 마지막 일차의 날짜가 지난 그 사람의 도전을 COMPLETED로 바꾼다 (교환 수락도 부름) */
+    public void settleOverdue(Long userId, LocalDate today) {
         List<Trial> overdue = trialRepository.findByUserIdAndStatusAndEndDateBefore(userId, TrialStatus.ACTIVE, today);
         overdue.forEach(trial -> trial.settleIfOver(today));
         if (!overdue.isEmpty()) {

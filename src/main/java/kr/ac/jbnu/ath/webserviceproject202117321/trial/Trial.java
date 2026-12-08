@@ -132,6 +132,32 @@ public class Trial {
         return trial;
     }
 
+    /**
+     * 교환 도전 (M4-2): 상대 루틴을 1일차부터 교환 기간만큼 한다.
+     * 교환 기간이 루틴 기간과 같으면 루틴 전체(FULL, 완주로 인정), 짧으면 맛보기(TASTE)
+     */
+    public static Trial forSwap(Long userId, Routine routine, Long swapId, LocalDate startDate, int swapDays,
+                                int workDays, LocalDateTime now) {
+        Trial trial = new Trial();
+        trial.userId = userId;
+        trial.routineId = routine.getId();
+        trial.routineOwnerId = routine.getOwner().getId();
+        trial.swapId = swapId;
+        trial.mode = TrialMode.SWAP;
+        trial.scope = swapDays == routine.getDurationDays() ? TrialScope.FULL : TrialScope.TASTE;
+        trial.category = routine.getCategory();
+        trial.routineTitle = routine.getTitle();
+        trial.durationDays = swapDays;
+        trial.startDate = startDate;
+        trial.endDate = startDate.plusDays(swapDays - 1L);
+        trial.workDays = workDays;
+        trial.doneDays = 0;
+        trial.status = TrialStatus.ACTIVE;
+        trial.activeKey = activeKey(userId, routine.getId());
+        trial.createdAt = now;
+        return trial;
+    }
+
     /** 같은 루틴을 동시에 두 번 도전하지 못하게 하는 키 */
     public static String activeKey(Long userId, Long routineId) {
         return userId + ":" + routineId;
@@ -211,6 +237,12 @@ public class Trial {
         } else {
             finish(TrialStatus.QUIT, now);
         }
+    }
+
+    /** 시작 전 교환 확정 취소로 함께 취소된다 (M4-2). 교환 도전은 혼자 시작 전 취소를 할 수 없다(위 quit) */
+    public void cancelBySwap(LocalDateTime now) {
+        requireActive();
+        finish(TrialStatus.CANCELED, now);
     }
 
     private void requireActive() {
