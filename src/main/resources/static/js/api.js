@@ -102,6 +102,8 @@ const USER_LINKS = [
   ['/', '루틴 둘러보기'],
   ['/my-trials.html', '내 도전'],
   ['/my-routines.html', '내 루틴'],
+  ['/friends.html', '친구'],
+  ['/swaps.html', '교환'],
 ];
 
 /** 상단 메뉴: 로그인 상태에 따라 다르게 그린다. 로그인 사용자(또는 null)를 돌려준다 */

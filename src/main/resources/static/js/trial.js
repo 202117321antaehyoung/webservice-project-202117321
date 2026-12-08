@@ -65,6 +65,7 @@ function render({ trial, days, todayStat, review }) {
   head.append(meta, title,
     el('p', null, `달성률 ${trial.achievementRate}% · 할 일이 있는 ${trial.workDays}일 중 ${trial.doneDays}일 해냈어요`));
   main.append(back, head, banner(trial, todayStat), errorBox);
+  if (trial.mode === 'SWAP') main.append(swapNote(trial));
 
   const inProgress = trial.status === 'ACTIVE' && !trial.upcoming;
   if (!selectedDay || selectedDay > days.length) selectedDay = inProgress ? trial.todayDayNo : 1;
@@ -93,6 +94,23 @@ function banner(trial, todayStat) {
       el('span', null, `달성률 ${trial.achievementRate}%`));
   } else {
     box.append(el('strong', null, trial.statusLabel), sep(), el('span', null, `${formatDate(trial.endedAt)}에 끝났어요`));
+  }
+  return box;
+}
+
+/** 교환으로 생긴 도전 안내: 맛보기는 후기만(하트·완주율 제외), 끝나면 전체 도전으로 이어 가기 */
+function swapNote(trial) {
+  const box = el('div', 'notice notice-mint swap-note');
+  const text = el('p');
+  text.append(document.createTextNode(trial.scope === 'TASTE'
+    ? `친구와 교환한 맛보기예요. 이 루틴의 앞 ${trial.durationDays}일만 해 보고, 끝나면 후기를 남겨요. 맛보기는 하트와 완주율에 들어가지 않아요. `
+    : '친구와 교환한 도전이에요. 루틴 전체를 하므로 따라 하기와 똑같이 완주·하트로 인정돼요. '));
+  const link = el('a', null, '교환 보기');
+  link.href = '/swaps.html';
+  text.append(link);
+  box.append(text);
+  if (trial.scope === 'TASTE' && trial.status === 'COMPLETED') {
+    box.append(linkButton(`/routine.html?id=${trial.routineId}`, '마음에 들었다면 이 루틴 전체 따라 하기', 'btn btn-small'));
   }
   return box;
 }

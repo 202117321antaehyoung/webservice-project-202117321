@@ -19,7 +19,7 @@ const text = el('div');
 const profile = el('a', null, '다른 사람에게 보이는 내 루틴 화면');
 profile.href = `/user.html?id=${user.id}`;
 const sub = el('p', 'page-sub');
-sub.append(document.createTextNode('저장하면 바로 공개돼요. 비공개로 바꾸면 목록에서 빠지고 나만 볼 수 있어요. '), profile);
+sub.append(document.createTextNode('저장하면 바로 공개돼요. 비공개로 바꾸면 목록에서 빠지고 나만 볼 수 있어요. 공개 루틴은 "맛봐 줄 사람 찾기"로 친구와 교환해 첫 후기를 받아 보세요. '), profile);
 text.append(el('h1', 'page-title', '내 루틴'), sub);
 head.append(text, linkButton('/routine-edit.html', '새 루틴 만들기', 'btn btn-small'));
 main.append(head);
@@ -29,6 +29,13 @@ if (routines.length === 0) {
     linkButton('/routine-edit.html', '루틴 만들기')));
 } else {
   const grid = el('div', 'card-grid');
-  for (const routine of routines) grid.append(routineCard(routine, { showOwner: false, showStatus: true }));
+  for (const routine of routines) {
+    const card = routineCard(routine, { showOwner: false, showStatus: true });
+    // 교환은 여기서 시작한다 (design.md 13장 "교환 위치"). 공개 중인 루틴만 교환에 쓸 수 있음
+    if (routine.status === 'PUBLIC') {
+      card.append(linkButton(`/swap-new.html?routineId=${routine.id}`, '맛봐 줄 사람 찾기', 'btn btn-small btn-secondary card-action'));
+    }
+    grid.append(card);
+  }
   main.append(grid);
 }
