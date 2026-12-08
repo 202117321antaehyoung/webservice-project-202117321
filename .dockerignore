@@ -1,18 +1,15 @@
-# Docker 빌드에 보낼 필요가 없는 파일 (빌드가 빨라지고, 이미지에 들어갈 위험이 없어짐)
-.git
-.gradle
-.idea
-build
-out
-bin
-docs
-deploy
-*.iml
-HELP.md
+# Docker 빌드에는 아래 "!"로 적은 파일만 보낸다 (허용 목록 방식, 12/8)
+# 맨 위의 *가 모든 파일을 빼고, 그다음 줄들이 Dockerfile의 COPY에 필요한 것만 다시 넣는다.
+# 제외할 것을 하나씩 적는 방식은 새 비밀 파일(.env 사본, 키 파일, .claude/ 설정 등)이 생기면
+# 빠뜨리기 쉽다. 허용 목록이면 여기 적지 않은 파일은 빌드에 절대 들어가지 않는다.
+# Dockerfile에 COPY를 추가하면 여기에도 한 줄 추가해야 한다 (빠뜨리면 빌드가 "not found"로 실패해서 바로 드러남).
+*
 
-# 비밀정보는 빌드에 절대 보내지 않는다
-.env
-.env.*
-*.pem
-*.key
-*.p12
+# Gradle wrapper (gradle/wrapper/의 jar·설정 포함)와 빌드 설정
+!gradlew
+!gradle
+!settings.gradle
+!build.gradle
+
+# 소스 (화면 HTML·JS, Flyway SQL도 src/main/resources 안에 있다)
+!src

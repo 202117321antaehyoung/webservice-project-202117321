@@ -6,7 +6,7 @@
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /workspace
 
-# Gradle wrapper, 빌드 설정, 소스만 복사한다 (build·.gradle·docs·비밀 파일은 .dockerignore로 제외)
+# Gradle wrapper, 빌드 설정, 소스만 복사한다 (.dockerignore가 이 다섯 가지만 허용해서 다른 파일은 빌드로 보내지지도 않는다)
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle ./gradle
 COPY src ./src
