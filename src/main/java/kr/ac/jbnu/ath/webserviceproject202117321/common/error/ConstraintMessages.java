@@ -18,7 +18,9 @@ final class ConstraintMessages {
 
     private static final Map<String, String> UNIQUE_MESSAGES = Map.of(
             "uk_users_email", "이미 가입된 이메일입니다.",
-            "uk_users_nickname", "이미 사용 중인 닉네임입니다."
+            "uk_users_nickname", "이미 사용 중인 닉네임입니다.",
+            // 서비스가 순서를 1부터 매기므로 보통은 생기지 않는다. 같은 루틴을 동시에 두 번 고칠 때만 걸릴 수 있음
+            "uk_routine_items_day_position", "같은 루틴을 동시에 고치는 요청이 있었습니다. 새로고침 후 다시 저장해 주세요."
     );
 
     private ConstraintMessages() {

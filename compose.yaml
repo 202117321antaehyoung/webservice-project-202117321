@@ -45,7 +45,8 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod
       # 앱은 compose 안의 이름 "db"로 MySQL에 접속한다 (application-prod.properties가 DB_* 값을 읽음)
-      DB_URL: "jdbc:mysql://db:3306/${MYSQL_DATABASE}?serverTimezone=Asia/Seoul&characterEncoding=UTF-8"
+      # rewriteBatchedStatements: 루틴 할 일 일괄 저장(최대 5,475줄)을 여러 줄짜리 INSERT 몇 번으로 묶어 보냄
+      DB_URL: "jdbc:mysql://db:3306/${MYSQL_DATABASE}?serverTimezone=Asia/Seoul&characterEncoding=UTF-8&rewriteBatchedStatements=true"
       DB_USERNAME: ${MYSQL_USER}
       DB_PASSWORD: ${MYSQL_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?.env에 JWT_SECRET이 없습니다}

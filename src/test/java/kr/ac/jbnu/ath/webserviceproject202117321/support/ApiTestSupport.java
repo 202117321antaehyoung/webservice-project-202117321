@@ -83,4 +83,24 @@ public abstract class ApiTestSupport {
         }
         return JSON.writeValueAsString(map);
     }
+
+    /** Map·List로 만든 요청 본문을 JSON 문자열로 */
+    protected static String toJson(Object value) {
+        return JSON.writeValueAsString(value);
+    }
+
+    /** 응답 본문(UTF-8 문자열) */
+    protected static String body(ResultActions result) throws Exception {
+        return result.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    /** 루틴을 등록하고 번호를 돌려준다 (본문은 RoutineFixtures로 만든다) */
+    protected long createRoutine(String token, Map<String, Object> routineBody) throws Exception {
+        ResultActions result = mockMvc.perform(post("/api/routines")
+                        .header(org.springframework.http.HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(routineBody)))
+                .andExpect(status().isCreated());
+        return ((Number) JsonPath.read(body(result), "$.id")).longValue();
+    }
 }
