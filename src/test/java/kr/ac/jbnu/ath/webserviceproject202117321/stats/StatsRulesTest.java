@@ -38,7 +38,8 @@ class StatsRulesTest {
     }
 
     @Test
-    @DisplayName("고비 일차: %로 보이는 일차(5명 이상) 중 가장 낮은 일차, 같으면 앞 일차 / 4명뿐인 일차는 0%여도 제외 / 없으면 비어 있음")
+    @DisplayName("고비 일차: %로 보이는 일차(5명 이상) 중 가장 낮은 일차, 같으면 앞 일차 / 4명뿐인 일차는 0%여도 제외 / "
+            + "보이는 일차가 없거나 하나뿐이거나 모두 같은 %면 없음")
     void hardestDay() {
         List<DayStat> stats = List.of(
                 new DayStat(1, 10, 9),  // 90%
@@ -47,6 +48,11 @@ class StatsRulesTest {
                 new DayStat(4, 5, 3));  // 60% (2일차와 같음 → 앞 일차)
         assertThat(StatsService.hardestDay(stats)).get().extracting(DayStat::dayNo).isEqualTo(2);
         assertThat(StatsService.hardestDay(List.of(new DayStat(1, 4, 0)))).isEmpty();
+        // 1일 루틴: 보이는 일차가 하나뿐 → 100%인 날을 "고비"라고 하지 않음
+        assertThat(StatsService.hardestDay(List.of(new DayStat(1, 10, 10)))).isEmpty();
+        // 모두 같은 % (80%, 80%) → 더 힘든 날이 없음. 4명뿐인 일차(0%)는 비교에서 빠짐
+        assertThat(StatsService.hardestDay(List.of(
+                new DayStat(1, 5, 4), new DayStat(2, 10, 8), new DayStat(3, 4, 0)))).isEmpty();
     }
 
     @Test

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>루틴 스왑</title>
-  <meta name="description" content="다른 사람의 루틴으로 하루를 살아보고, 끝까지 살아본 사람만 하트를 주는 루틴 공유 서비스">
+  <meta name="description" content="공부·운동·생활 습관 루틴을 골라 따라 하고, 끝까지 해낸 사람만 하트를 주는 루틴 공유 서비스">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,53 +17,69 @@
 
   <header class="topbar">
     <a class="brand" href="/">루틴 스왑</a>
-    <nav class="nav" id="nav" aria-label="계정"></nav>
+    <nav class="nav" id="nav" aria-label="메뉴"></nav>
   </header>
 
-  <main id="main">
-    <section class="hero">
-      <div class="hero-copy">
-        <h1 class="display">오늘은 다른 사람의<br>하루를 살아보세요</h1>
+  <main id="main" class="page">
+    <!-- 로그인하지 않은 사람: 서비스 소개 / 로그인한 사람: 내 도전 바로 가기 (home.js가 채움) -->
+    <section class="intro" id="intro" hidden>
+      <div>
+        <h1 class="display">남이 해낸 루틴,<br>나도 해 보기</h1>
         <p class="lead">
-          공개된 루틴으로 하루를 살아보고, 끝까지 살아본 사람만 하트를 줄 수 있어요.
-          하트가 많은 루틴은 여러 사람이 직접 살아보고 추천한 하루예요.
+          공부·운동·생활 습관 루틴을 골라 그대로 따라 해 보세요.
+          하루 할 일의 70%를 체크하면 그날 완료, 마지막 일차까지 가면 완주예요.
+          하트는 끝까지 해낸 사람만 줄 수 있어요.
         </p>
-        <div class="hero-actions" id="hero-actions">
+        <div class="hero-actions">
           <a class="btn" href="/signup.html">회원가입하고 시작하기</a>
           <a class="btn btn-secondary" href="/login.html">로그인</a>
         </div>
       </div>
-
-      <figure class="swap-illustration" id="swap-illustration" role="img"
-              aria-label="플래너 두 쪽이 겹쳐 있는 그림. 앞쪽 민지의 평일 계획표는 형광펜으로 시간이 칠해져 있고 할 일 8개 중 5개에 체크가 되어 있다. 뒤쪽에는 도윤의 평일 계획표가 있다.">
-        <p class="swap-note">서로 바꿔 살아보기
-          <svg width="64" height="30" viewBox="0 0 64 30" fill="none" stroke="currentColor" stroke-width="2"
-               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 11 C 20 1, 40 1, 58 9"/>
-            <path d="M51 4 L58 9 L50 13"/>
-            <path d="M60 20 C 42 29, 22 29, 5 21"/>
-            <path d="M12 16 L5 21 L12 26"/>
-          </svg>
-        </p>
-      </figure>
+      <div id="intro-planner" aria-hidden="true"></div>
     </section>
+    <div class="welcome-strip" id="welcome" hidden></div>
 
-    <section class="how" aria-labelledby="how-title">
-      <h2 id="how-title">이렇게 써요</h2>
-      <ol class="steps">
-        <li>
-          <h3>살아볼 하루 고르기</h3>
-          <p>인기 루틴에서 고르거나, 친구와 서로의 하루를 바꿔요.</p>
-        </li>
-        <li>
-          <h3>그 하루 살아보기</h3>
-          <p>그날 체크리스트를 70% 이상 채우면 완료예요.</p>
-        </li>
-        <li>
-          <h3>후기와 하트 남기기</h3>
-          <p>끝까지 살아본 루틴에만 후기와 하트를 남길 수 있어요.</p>
-        </li>
-      </ol>
+    <section class="section" aria-labelledby="list-title">
+      <div class="page-head">
+        <h2 class="page-title" id="list-title">루틴 둘러보기</h2>
+        <div class="tabs" role="group" aria-label="정렬">
+          <button class="tab" type="button" data-sort="weekly">이번 주 인기</button>
+          <button class="tab" type="button" data-sort="total">누적 인기</button>
+          <button class="tab" type="button" data-sort="new">새 루틴</button>
+        </div>
+      </div>
+
+      <form class="filters" id="filters" aria-label="루틴 거르기">
+        <div class="field">
+          <label for="f-category">분야</label>
+          <select id="f-category" name="category">
+            <option value="">전체</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="f-days">기간</label>
+          <select id="f-days" name="days">
+            <option value="">전체</option>
+            <option value="1-7">1주일 이하</option>
+            <option value="8-30">8일~한 달</option>
+            <option value="31-">한 달 넘게</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="f-minutes">하루 시간</label>
+          <select id="f-minutes" name="maxMinutes">
+            <option value="">전체</option>
+            <option value="30">30분 이하</option>
+            <option value="60">1시간 이하</option>
+            <option value="120">2시간 이하</option>
+          </select>
+        </div>
+        <label class="check-field"><input type="checkbox" name="verified" id="f-verified"> 검증된 루틴만</label>
+      </form>
+
+      <div class="form-error inline" id="list-error" role="alert" tabindex="-1" hidden></div>
+      <div class="card-grid" id="routine-grid" aria-live="polite"></div>
+      <div class="more-row"><button class="btn btn-secondary" type="button" id="more" hidden>더 보기</button></div>
     </section>
   </main>
 

@@ -70,3 +70,8 @@ tasks.named('test') {
         exceptionFormat = 'full'
     }
 }
+
+tasks.named('bootRun') {
+    // 로컬 실행(bootRun) 때 화면 파일(static)을 src에서 바로 읽는다 → HTML·JS·CSS를 고치면 새로고침만으로 반영 (M3-4)
+    sourceResources sourceSets.main
+}

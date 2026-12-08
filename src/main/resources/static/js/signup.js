@@ -7,7 +7,7 @@ const form = document.getElementById('signup-form');
 const errorBox = document.getElementById('form-error');
 
 document.getElementById('planner-illustration')
-  .append(renderPlannerPage(SAMPLE_ROUTINES.minji, { note: progressNote(SAMPLE_ROUTINES.minji.items) }));
+  .append(renderPlannerPage(SAMPLE_ROUTINES.toeic, { note: progressNote(SAMPLE_ROUTINES.toeic.items) }));
 document.getElementById('login-link').href = `/login.html${location.search}`;
 
 const user = await renderNav(document.getElementById('nav'));

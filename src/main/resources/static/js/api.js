@@ -86,6 +86,24 @@ export function el(tag, className, text) {
   return node;
 }
 
+/** 칭호 이름 → 형광펜 색 (design.md 13장: 새싹 민트, 꾸준러 노랑, 루틴 장인 라벤더, 루틴 마스터 피치) */
+const TITLE_COLORS = { '새싹': 'mint', '꾸준러': 'yellow', '루틴 장인': 'lavender', '루틴 마스터': 'peach' };
+
+/** 닉네임 옆에 붙는 칭호 띠. 칭호가 없으면 null */
+export function titleBadge(title) {
+  if (!title) return null;
+  const badge = el('span', 'title-badge', title);
+  badge.dataset.color = TITLE_COLORS[title] ?? 'yellow';
+  return badge;
+}
+
+/** 로그인 사용자에게 보여 줄 메뉴 (주소, 이름) */
+const USER_LINKS = [
+  ['/', '루틴 둘러보기'],
+  ['/my-trials.html', '내 도전'],
+  ['/my-routines.html', '내 루틴'],
+];
+
 /** 상단 메뉴: 로그인 상태에 따라 다르게 그린다. 로그인 사용자(또는 null)를 돌려준다 */
 export async function renderNav(nav) {
   let user = null;
@@ -97,21 +115,95 @@ export async function renderNav(nav) {
   nav.replaceChildren();
 
   if (user) {
+    const links = el('div', 'nav-links');
+    for (const [href, label] of USER_LINKS) {
+      const link = el('a', 'nav-link', label);
+      link.href = href;
+      if (location.pathname === href || (href === '/' && location.pathname === '/index.html')) {
+        link.setAttribute('aria-current', 'page'); // 지금 보고 있는 메뉴 표시
+      }
+      links.append(link);
+    }
+    const me = el('a', 'nav-user');
+    me.href = `/user.html?id=${user.id}`;
+    me.append(el('span', null, `${user.nickname}님`));
+    const badge = titleBadge(user.title);
+    if (badge) me.append(badge);
+
     const logout = el('button', 'btn btn-quiet', '로그아웃');
     logout.type = 'button';
     logout.addEventListener('click', () => {
       auth.clear();
       location.href = '/';
     });
-    nav.append(el('span', 'nav-user', `${user.nickname}님`), logout);
+    nav.append(links, me, logout);
   } else {
     const login = el('a', 'nav-link', '로그인');
-    login.href = '/login.html';
+    login.href = loginUrl();
     const signup = el('a', 'btn btn-small', '회원가입');
-    signup.href = '/signup.html';
+    signup.href = `/signup.html?next=${encodeURIComponent(returnPath())}`;
     nav.append(login, signup);
   }
   return user;
+}
+
+/** 로그인한 뒤 지금 화면으로 돌아오는 로그인 주소 */
+export function loginUrl() {
+  return `/login.html?next=${encodeURIComponent(returnPath())}`;
+}
+
+/** 로그인 뒤 돌아갈 주소. 로그인·회원가입 화면에서는 이미 받은 next를 그대로 넘긴다 (next 안에 next가 겹치지 않게) */
+function returnPath() {
+  if (location.pathname === '/login.html' || location.pathname === '/signup.html') {
+    return safeNext(new URLSearchParams(location.search).get('next'));
+  }
+  return location.pathname + location.search;
+}
+
+/** 로그인이 필요한 화면: 메뉴를 그리고, 로그인 안 했으면 로그인 화면으로 보낸다 */
+export async function requireUser(nav) {
+  const user = await renderNav(nav);
+  if (!user) {
+    location.replace(loginUrl());
+    return new Promise(() => {}); // 이동하는 동안 아래 코드가 돌지 않게 멈춰 둔다
+  }
+  return user;
+}
+
+/** 쓰는 도중 로그인이 만료됐으면(401) 로그인 화면으로 보낸다. 보냈으면 true */
+export function redirectIfLoggedOut(error) {
+  if (error?.status === 401) {
+    location.replace(loginUrl());
+    return true;
+  }
+  return false;
+}
+
+/** 주소의 ?이름=값 읽기 */
+export function param(name) {
+  return new URLSearchParams(location.search).get(name);
+}
+
+/** 오늘 날짜(한국 시간) "2026-12-08". 서버의 "오늘"과 같은 기준 */
+export function todayKst() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
+}
+
+/** "2026-12-08" + n일 → "2026-12-15" (시간대 영향 없이 날짜만 계산) */
+export function addDays(isoDate, days) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + days));
+  return date.toISOString().slice(0, 10);
+}
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** "2026-12-08" 또는 "2026-12-08T09:00:00" → "12월 8일(화)" */
+export function formatDate(value) {
+  if (!value) return '';
+  const [y, m, d] = value.slice(0, 10).split('-').map(Number);
+  const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${m}월 ${d}일(${weekday})`;
 }
 
 /** 폼 제출 중에는 버튼을 막아서 같은 요청이 두 번 가지 않게 한다 (서버도 중복을 막지만 화면에서도 한 번 더) */

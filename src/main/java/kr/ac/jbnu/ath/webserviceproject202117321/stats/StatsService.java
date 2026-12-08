@@ -59,16 +59,23 @@ public class StatsService {
 
     /**
      * 고비 일차: 달성률을 %로 보여 주는 일차(맞은 사람 5명 이상) 중 보이는 %가 가장 낮은 일차.
-     * 같으면 앞 일차 (dayStats가 일차 순이라 처음 찾은 것을 유지). 그런 일차가 없으면 비어 있음
+     * 같으면 앞 일차 (dayStats가 일차 순이라 처음 찾은 것을 유지).
+     * 보이는 일차가 하나뿐이거나 모두 같은 %면 "더 힘든 날"이 없으므로 비어 있음 (M3-4: 1일 루틴의 100% 일차가 고비로 보이던 문제)
      */
     public static Optional<DayStat> hardestDay(List<DayStat> dayStats) {
         DayStat hardest = null;
+        int highestRate = -1;
         for (DayStat stat : dayStats) {
-            if (stat.shown() && (hardest == null || stat.rate() < hardest.rate())) {
+            if (!stat.shown()) {
+                continue;
+            }
+            if (hardest == null || stat.rate() < hardest.rate()) {
                 hardest = stat;
             }
+            highestRate = Math.max(highestRate, stat.rate());
         }
-        return Optional.ofNullable(hardest);
+        // 가장 낮은 일차가 다른 일차보다 실제로 낮을 때만 고비 일차로 보여 준다
+        return hardest != null && hardest.rate() < highestRate ? Optional.of(hardest) : Optional.empty();
     }
 
     /** 여러 사람의 칭호 (쿼리 1번). 칭호가 없는 사람은 결과에 없다 */
