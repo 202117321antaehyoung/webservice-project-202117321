@@ -75,6 +75,14 @@ public class RoutineItemRepository {
         return days;
     }
 
+    /** 1일차 ~ lastDayNo일차 중 할 일이 있는 일차 번호 (쉬는 날은 빠짐). 도전의 일차 기록을 만들 때 쓴다 */
+    public List<Integer> findWorkDayNos(long routineId, int lastDayNo) {
+        return jdbcTemplate.queryForList("""
+                SELECT DISTINCT day_no FROM routine_items
+                WHERE routine_id = ? AND day_no <= ? ORDER BY day_no
+                """, Integer.class, routineId, lastDayNo);
+    }
+
     /** 테스트·확인용: 루틴의 할 일 개수 */
     public int countByRoutineId(long routineId) {
         Integer count = jdbcTemplate.queryForObject(

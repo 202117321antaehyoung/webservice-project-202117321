@@ -99,6 +99,15 @@ public class Routine {
         this.updatedAt = now;
     }
 
+    /**
+     * 비활성화(DELETED). 도전 기록이 이 루틴을 가리키고 있어서 행을 지우지 않고 아무도 볼 수 없게만 한다.
+     * 이미 시작한 도전은 스냅샷으로 끝까지 할 수 있다 (design.md 5-5)
+     */
+    public void markDeleted(LocalDateTime now) {
+        this.status = RoutineStatus.DELETED;
+        this.updatedAt = now;
+    }
+
     public boolean isOwnedBy(Long userId) {
         // owner는 LAZY 프록시지만 getId()는 DB를 다시 읽지 않는다
         return owner.getId().equals(userId);

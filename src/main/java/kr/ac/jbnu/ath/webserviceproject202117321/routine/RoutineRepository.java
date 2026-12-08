@@ -2,14 +2,33 @@ package kr.ac.jbnu.ath.webserviceproject202117321.routine;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface RoutineRepository extends JpaRepository<Routine, Long> {
+
+    /**
+     * 루틴을 바꾸는 요청(수정·공개 전환·삭제)은 루틴 행을 잠그고 시작한다 (SELECT … FOR UPDATE).
+     * 그 사이에 따라 하기 시작이 끼어들어 "도전 기록이 없다"는 검사가 틀어지는 것을 막는다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Routine r where r.id = :id")
+    Optional<Routine> findByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * 따라 하기 시작은 루틴 행을 "읽기 잠금"으로 읽는다 (MySQL: SELECT … FOR SHARE).
+     * 여러 사람이 같은 루틴을 동시에 시작하는 것은 서로 막지 않고, 작성자의 수정·삭제와는 차례로 처리된다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select r from Routine r where r.id = :id")
+    Optional<Routine> findByIdForShare(@Param("id") Long id);
 
     /**
      * 공개 목록 검색. 거르기 값이 null이면 그 조건은 쓰지 않는다.

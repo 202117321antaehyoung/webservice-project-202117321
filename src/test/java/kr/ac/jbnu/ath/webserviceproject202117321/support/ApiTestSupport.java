@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -66,6 +67,11 @@ public abstract class ApiTestSupport {
     /** 가입하고 로그인해서 토큰을 돌려준다 */
     protected String signupAndLogin(String email, String nickname) throws Exception {
         signup(email, PASSWORD, nickname).andExpect(status().isCreated());
+        return loginToken(email);
+    }
+
+    /** 이미 가입한 사용자로 로그인해서 토큰을 돌려준다 (시계를 2시간 넘게 옮긴 뒤 토큰을 새로 받을 때) */
+    protected String loginToken(String email) throws Exception {
         String body = login(email, PASSWORD).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         return JsonPath.read(body, "$.accessToken");
@@ -102,5 +108,24 @@ public abstract class ApiTestSupport {
                         .content(toJson(routineBody)))
                 .andExpect(status().isCreated());
         return ((Number) JsonPath.read(body(result), "$.id")).longValue();
+    }
+
+    /** 따라 하기 시작 요청 (결과 검사는 부른 쪽에서) */
+    protected ResultActions startTrialRequest(String token, long routineId, LocalDate startDate) throws Exception {
+        return mockMvc.perform(post("/api/trials")
+                .header(org.springframework.http.HttpHeaders.AUTHORIZATION, bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json("routineId", routineId, "startDate", startDate.toString())));
+    }
+
+    /** 따라 하기를 시작하고 도전 번호를 돌려준다 */
+    protected long startTrial(String token, long routineId, LocalDate startDate) throws Exception {
+        ResultActions result = startTrialRequest(token, routineId, startDate).andExpect(status().isCreated());
+        return ((Number) JsonPath.read(body(result), "$.trial.id")).longValue();
+    }
+
+    /** 테스트 시계 기준 오늘 */
+    protected LocalDate today() {
+        return LocalDate.now(clock);
     }
 }

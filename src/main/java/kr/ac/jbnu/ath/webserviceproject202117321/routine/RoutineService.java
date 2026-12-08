@@ -13,6 +13,7 @@ import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutineDetailRespon
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutinePageResponse;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutineRequest;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.dto.RoutineSummaryResponse;
+import kr.ac.jbnu.ath.webserviceproject202117321.trial.TrialRepository;
 import kr.ac.jbnu.ath.webserviceproject202117321.user.User;
 import kr.ac.jbnu.ath.webserviceproject202117321.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,7 @@ public class RoutineService {
     private final RoutineRepository routineRepository;
     private final RoutineItemRepository routineItemRepository;
     private final UserRepository userRepository;
+    private final TrialRepository trialRepository;
     private final Clock clock;
 
     // ───────────── 등록·수정·삭제 ─────────────
@@ -58,16 +60,25 @@ public class RoutineService {
         return RoutineDetailResponse.of(routine, draft.days(), true);
     }
 
-    /** 수정. 작성자만, 숨김·삭제된 루틴은 불가. 일차별 할 일은 지우고 새로 넣는다(교체) */
+    /**
+     * 수정. 작성자만, 숨김·삭제된 루틴은 불가. 일차별 할 일은 지우고 새로 넣는다(교체).
+     * 도전 기록이 있으면 분야·기간은 바꿀 수 없다 (통계·하트가 성격이 다른 루틴의 기록으로 섞이지 않게).
+     * 이미 시작한 도전은 체크리스트를 복사해 두었으므로(스냅샷) 수정의 영향을 받지 않는다.
+     */
     @Transactional
     public RoutineDetailResponse update(Long routineId, AuthUser user, RoutineRequest request) {
-        Routine routine = findVisibleToOwner(routineId);
+        Routine routine = findForChange(routineId);
         requireOwner(routine, user);
         if (routine.getStatus() == RoutineStatus.HIDDEN) {
             throw new ApiException(ErrorCode.STATE_CONFLICT, "관리자가 숨긴 루틴은 고칠 수 없습니다.");
         }
         RoutineDraft draft = RoutineDraft.from(request);
-        // TODO(M3-2): 도전 기록이 있으면 분야·기간을 바꿀 수 없다 (design.md 6장 "수정")
+        boolean categoryOrDurationChanged = draft.category() != routine.getCategory()
+                || draft.durationDays() != routine.getDurationDays();
+        if (categoryOrDurationChanged && trialRepository.existsByRoutineId(routine.getId())) {
+            throw new ApiException(ErrorCode.STATE_CONFLICT,
+                    "도전 기록이 있는 루틴은 분야와 기간을 바꿀 수 없습니다. 제목·설명·목표·할 일은 고칠 수 있습니다.");
+        }
 
         routine.update(draft, now());
         routineItemRepository.deleteByRoutineId(routine.getId());
@@ -81,7 +92,7 @@ public class RoutineService {
         if (visibility != RoutineStatus.PUBLIC && visibility != RoutineStatus.PRIVATE) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "공개 여부는 PUBLIC 또는 PRIVATE만 고를 수 있습니다.");
         }
-        Routine routine = findVisibleToOwner(routineId);
+        Routine routine = findForChange(routineId);
         requireOwner(routine, user);
         if (routine.getStatus() == RoutineStatus.HIDDEN) {
             throw new ApiException(ErrorCode.STATE_CONFLICT, "관리자가 숨긴 루틴은 공개 여부를 바꿀 수 없습니다.");
@@ -92,14 +103,19 @@ public class RoutineService {
     }
 
     /**
-     * 삭제. 지금은 도전 기록이 아직 없어서 항상 실제로 지운다 (할 일은 DB가 ON DELETE CASCADE로 함께 지움).
-     * TODO(M3-2): 도전 기록이 있으면 지우지 않고 DELETED로 바꾼다 (design.md 5-5)
+     * 삭제. 도전 기록이 없으면 실제로 지우고(할 일은 DB가 ON DELETE CASCADE로 함께 지움),
+     * 있으면 행을 남기고 DELETED로 바꾼다 → 다른 사람의 도전 기록이 가리키는 루틴이 사라지지 않는다 (design.md 5-5).
+     * 진행 중인 도전은 스냅샷으로 끝까지 할 수 있다.
      */
     @Transactional
     public void delete(Long routineId, AuthUser user) {
-        Routine routine = findVisibleToOwner(routineId);
+        Routine routine = findForChange(routineId);
         requireOwner(routine, user);
-        routineRepository.delete(routine);
+        if (trialRepository.existsByRoutineId(routine.getId())) {
+            routine.markDeleted(now());
+        } else {
+            routineRepository.delete(routine);
+        }
     }
 
     // ───────────── 조회 ─────────────
@@ -155,6 +171,18 @@ public class RoutineService {
     /** 루틴을 찾는다. 없거나 삭제(DELETED)된 루틴은 404 */
     private Routine findVisibleToOwner(Long routineId) {
         Routine routine = routineRepository.findById(routineId).orElseThrow(RoutineService::notFound);
+        if (routine.getStatus() == RoutineStatus.DELETED) {
+            throw notFound();
+        }
+        return routine;
+    }
+
+    /**
+     * 바꿀 루틴을 잠그고 찾는다 (SELECT … FOR UPDATE). 없거나 삭제된 루틴은 404.
+     * 따라 하기 시작도 이 행을 읽기 잠금으로 읽으므로, "도전 기록이 있는지" 검사와 도전 저장이 서로 끼어들지 못한다.
+     */
+    private Routine findForChange(Long routineId) {
+        Routine routine = routineRepository.findByIdForUpdate(routineId).orElseThrow(RoutineService::notFound);
         if (routine.getStatus() == RoutineStatus.DELETED) {
             throw notFound();
         }

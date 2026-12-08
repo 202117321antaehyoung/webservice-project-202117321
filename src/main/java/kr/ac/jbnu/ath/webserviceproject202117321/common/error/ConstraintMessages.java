@@ -20,7 +20,11 @@ final class ConstraintMessages {
             "uk_users_email", "이미 가입된 이메일입니다.",
             "uk_users_nickname", "이미 사용 중인 닉네임입니다.",
             // 서비스가 순서를 1부터 매기므로 보통은 생기지 않는다. 같은 루틴을 동시에 두 번 고칠 때만 걸릴 수 있음
-            "uk_routine_items_day_position", "같은 루틴을 동시에 고치는 요청이 있었습니다. 새로고침 후 다시 저장해 주세요."
+            "uk_routine_items_day_position", "같은 루틴을 동시에 고치는 요청이 있었습니다. 새로고침 후 다시 저장해 주세요.",
+            // M3-2 도전. 같은 사람의 시작 요청은 사용자 행 잠금으로 한 줄로 서므로, 아래는 그래도 뚫렸을 때의 최종 방어선
+            "uk_trials_active_key", "이미 이 루틴에 도전하고 있습니다. 진행 중인 도전이 끝나면 다시 시작할 수 있습니다.",
+            "uk_trial_days_trial_day", "이미 처리된 일차입니다. 새로고침 후 다시 확인해 주세요.",
+            "uk_trial_items_day_position", "이미 만들어진 체크리스트입니다. 새로고침 후 다시 확인해 주세요."
     );
 
     private ConstraintMessages() {
