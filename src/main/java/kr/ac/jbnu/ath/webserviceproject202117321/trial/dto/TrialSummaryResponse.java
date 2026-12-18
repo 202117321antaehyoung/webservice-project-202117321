@@ -18,6 +18,7 @@ import kr.ac.jbnu.ath.webserviceproject202117321.trial.TrialStatus;
  * @param todayRest  오늘 일차가 쉬는 날인지
  * @param todayDone  오늘 일차를 완료했는지
  * @param swapId     교환 도전이면 그 교환 번호 (따라 하기는 null, M4-2)
+ * @param ownRoutine 내 루틴 하기인지 (작성자가 자기 루틴을 하는 도전. 공개 숫자에 안 들어가고 후기·하트가 없음, 12-5)
  */
 public record TrialSummaryResponse(
         Long id,
@@ -28,6 +29,7 @@ public record TrialSummaryResponse(
         TrialMode mode,
         TrialScope scope,
         Long swapId,
+        boolean ownRoutine,
         int durationDays,
         LocalDate startDate,
         LocalDate endDate,
@@ -64,7 +66,7 @@ public record TrialSummaryResponse(
 
         return new TrialSummaryResponse(trial.getId(), trial.getRoutineId(), trial.getRoutineTitle(),
                 trial.getCategory(), trial.getCategory().label(), trial.getMode(), trial.getScope(),
-                trial.getSwapId(), trial.getDurationDays(), trial.getStartDate(), trial.getEndDate(),
+                trial.getSwapId(), trial.isOwnRoutine(), trial.getDurationDays(), trial.getStartDate(), trial.getEndDate(),
                 status, statusLabel(trial, status, upcoming), upcoming, todayDayNo, todayRest, todayDone,
                 trial.getWorkDays(), trial.getDoneDays(), trial.achievementRate(), endedAt, trial.getCreatedAt());
     }
@@ -72,7 +74,7 @@ public record TrialSummaryResponse(
     private static String statusLabel(Trial trial, TrialStatus status, boolean upcoming) {
         return switch (status) {
             case ACTIVE -> upcoming ? "예정" : "진행 중";
-            case COMPLETED -> trial.getScope() == TrialScope.FULL ? "완주" : "맛보기 완료";
+            case COMPLETED -> trial.getScope() == TrialScope.FULL ? "완주" : "체험 완료";
             case QUIT -> "중도 포기";
             case CANCELED -> "취소";
         };

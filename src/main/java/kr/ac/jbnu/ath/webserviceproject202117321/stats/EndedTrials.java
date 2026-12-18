@@ -2,7 +2,7 @@ package kr.ac.jbnu.ath.webserviceproject202117321.stats;
 
 /**
  * 끝난 도전(완주 + 중도 포기, FULL만, 사람마다 최근 1건)을 합친 숫자. 루틴 하나 또는 작성자 한 명의 기록이다.
- * 취소한 도전과 맛보기는 처음부터 세지 않는다 (design.md 2장 "완주율").
+ * 취소한 도전과 체험은 처음부터 세지 않는다 (design.md 2장 "완주율").
  *
  * @param endedCount     끝난 도전 수 (완주율의 분모)
  * @param completedCount 그중 완주 수 (완주율의 분자)

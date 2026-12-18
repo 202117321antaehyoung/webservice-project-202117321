@@ -21,7 +21,7 @@ public class ReviewRepository {
     public record MyReview(long id, boolean hearted, String comment, LocalDateTime createdAt) {
     }
 
-    /** 후기 목록 한 줄: 후기 + 쓴 사람 닉네임 + 그 도전의 기록(달성률·맛보기 여부) */
+    /** 후기 목록 한 줄: 후기 + 쓴 사람 닉네임 + 그 도전의 기록(달성률·체험 여부) */
     public record ReviewRow(long id, long reviewerId, String nickname, boolean hearted, String comment,
                             LocalDateTime createdAt, String scope, int durationDays, int doneDays, int workDays) {
     }

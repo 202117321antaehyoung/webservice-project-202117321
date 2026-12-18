@@ -75,8 +75,8 @@ async function load({ append = false } = {}) {
     if (!append && result.items.length === 0) {
       grid.append(emptyState(
         state.verified || state.category || state.days || state.maxMinutes
-          ? '조건에 맞는 루틴이 없어요. 거르기를 바꿔 보세요.'
-          : '아직 공개된 루틴이 없어요. 첫 루틴을 올려 보세요.',
+          ? '조건에 맞는 루틴이 없어요.'
+          : '아직 공개된 루틴이 없어요.',
         linkButton('/routine-edit.html', '루틴 만들기', 'btn btn-secondary'),
       ));
     }
@@ -118,22 +118,58 @@ if (user) {
   const text = el('p');
   text.append(el('strong', null, `${user.nickname}님`), document.createTextNode(', 오늘 할 일을 확인해 보세요.'));
   const actions = el('div', 'welcome-actions');
-  actions.append(linkButton('/my-trials.html', '내 도전 보기', 'btn btn-small'),
-    linkButton('/routine-edit.html', '루틴 만들기', 'btn btn-small btn-secondary'));
+  actions.append(linkButton('/my-trials.html', '오늘 할 일', 'btn btn-small btn-switch'),
+    linkButton('/routine-edit.html', '루틴 만들기', 'btn btn-small btn-ghost'));
   welcome.append(text, actions);
   welcome.hidden = false;
   try {
     const mine = await api('/api/me/trials');
     const todo = mine.items.filter((t) => t.todayDayNo != null && !t.todayDone && !t.todayRest).length;
     text.replaceChildren(el('strong', null, `${user.nickname}님`), document.createTextNode(
-      todo > 0 ? `, 오늘 할 일이 남은 도전이 ${todo}개 있어요. (동시 도전 ${mine.activeCount}/${mine.maxActive})`
-        : `, 오늘 남은 할 일이 없어요. (동시 도전 ${mine.activeCount}/${mine.maxActive})`,
+      todo > 0 ? `, 오늘 남은 도전 ${todo}개 · 동시 도전 ${mine.activeCount}/${mine.maxActive}`
+        : `, 오늘 남은 할 일이 없어요 · 동시 도전 ${mine.activeCount}/${mine.maxActive}`,
     ));
   } catch {
     // 바로 가기 문구만 못 바꾼 것이므로 그대로 둔다
   }
 } else {
-  document.getElementById('intro-planner')
-    .append(renderPlannerPage(SAMPLE_ROUTINES.toeic, { note: progressNote(SAMPLE_ROUTINES.toeic.items) }));
+  renderSwitchDemo(document.getElementById('intro-planner'));
   document.getElementById('intro').hidden = false;
+  document.getElementById('how').hidden = false;
+}
+
+/**
+ * 첫 화면 스위치 체험 (12-7): 스위치를 누르면 "내 하루" ↔ "민지의 하루"(잘 해낸 사람의 하루)가 바뀐다.
+ * 처음에는 꺼진 쪽(내 하루, 회색)을 보여 주고 1.2초 뒤 한 번 저절로 켜서 무엇을 하는 서비스인지 보여 준다.
+ * "동작 줄이기" 설정이면 저절로 켜지 않고 처음부터 켜진 채로 보여 준다.
+ */
+function renderSwitchDemo(box) {
+  const button = el('button', 'big-switch');
+  button.type = 'button';
+  button.setAttribute('role', 'switch');
+  button.setAttribute('aria-label', '예시: 내 하루를 민지의 하루로 바꾸기');
+  const track = el('span', 'big-switch-track');
+  track.append(el('span', 'big-switch-knob'));
+  button.append(el('span', 'big-switch-label is-mine', '내 하루'), track, el('span', 'big-switch-label is-theirs', '민지의 하루'));
+
+  const page = el('div', 'switch-demo-page');
+  page.setAttribute('aria-hidden', 'true'); // 예시 그림이라 화면 읽기에서는 뺀다
+
+  const show = (on) => {
+    button.setAttribute('aria-checked', String(on));
+    page.classList.toggle('is-off', !on); // 꺼진 쪽은 회색, 켜면 색이 들어온다
+    const sample = on ? SAMPLE_ROUTINES.toeic : SAMPLE_ROUTINES.myDay;
+    page.replaceChildren(renderPlannerPage(sample, { note: on ? progressNote(sample.items) : '이대로면 오늘도 그냥 지나가요' }));
+  };
+
+  let touched = false; // 사람이 먼저 눌렀으면 저절로 켜지 않는다
+  button.addEventListener('click', () => {
+    touched = true;
+    show(button.getAttribute('aria-checked') !== 'true');
+  });
+  box.append(button, page, el('p', 'switch-demo-hint', '스위치를 눌러 보세요'));
+
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  show(reduceMotion);
+  if (!reduceMotion) setTimeout(() => { if (!touched) show(true); }, 1200);
 }

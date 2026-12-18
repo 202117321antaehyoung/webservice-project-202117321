@@ -74,7 +74,7 @@ class StatsApiTest extends ApiTestSupport {
     }
 
     @Test
-    @DisplayName("세는 기준: 사람마다 최근 1건만·취소와 맛보기는 빼고·날짜가 지난 진행 중 도전은 완주로 셈 → 끝난 5건·완주율 100%·달성률 96%, 진행 중 2건(예정 포함)")
+    @DisplayName("세는 기준: 사람마다 최근 1건만·취소와 체험·내 루틴 하기는 빼고·날짜가 지난 진행 중 도전은 완주로 셈 → 끝난 5건·완주율 100%·달성률 96%, 진행 중 2건(예정 포함)")
     void whichTrialsCount() throws Exception {
         long routineId = createRoutine(tae, simple("10일 루틴", 10));
         long again = newUser();
@@ -91,6 +91,9 @@ class StatsApiTest extends ApiTestSupport {
         for (int i = 0; i < 3; i++) {
             fx.ended(newUser(), routineId, taeId, true, 10, 10);
         }
+        // 작성자가 자기 루틴을 한 도전(내 루틴 하기): 끝난 것도 진행 중인 것도 세지 않는다 (12-5)
+        fx.ended(taeId, routineId, taeId, true, 10, 10);
+        fx.trial(taeId, routineId, taeId, "FULL", "ACTIVE", today(), 10, 10, 0, null);
 
         routineDetail(routineId)
                 .andExpect(jsonPath("$.stats.endedCount").value(5))
@@ -130,7 +133,7 @@ class StatsApiTest extends ApiTestSupport {
     // ───────────── 일차별 달성률·고비 일차 ─────────────
 
     @Test
-    @DisplayName("일차별 달성률: 쉬는 날 없음·오늘 일차 포함·포기한 날까지 포함·사람마다 최근 1건·취소와 맛보기 제외 → 1일차 7명 중 5명 71%, 3일차 6명 중 2명 33%(고비 일차), 4일차 3명 중 1명(% 없음)")
+    @DisplayName("일차별 달성률: 쉬는 날 없음·오늘 일차 포함·포기한 날까지 포함·사람마다 최근 1건·취소와 체험 제외 → 1일차 7명 중 5명 71%, 3일차 6명 중 2명 33%(고비 일차), 4일차 3명 중 1명(% 없음)")
     void dayStatsAndHardestDay() throws Exception {
         // 1일차 할 일, 2일차 쉬는 날, 3·4일차 할 일
         long routineId = createRoutine(tae, routine("4일 루틴", "STUDY", 30,
@@ -157,7 +160,7 @@ class StatsApiTest extends ApiTestSupport {
         withDays(fx.trial(again, routineId, taeId, "FULL", "COMPLETED", LocalDate.of(2026, 11, 1), 4, 3, 3,
                 LocalDateTime.of(2026, 11, 5, 0, 0)), LocalDate.of(2026, 11, 1), true, true, true);
         withDays(activeTrial(again, routineId, today(), 0), today(), false, false, false);
-        // 세지 않는 것: 시작 전에 취소한 도전, 맛보기
+        // 세지 않는 것: 시작 전에 취소한 도전, 체험
         withDays(fx.trial(newUser(), routineId, taeId, "FULL", "CANCELED", dec4, 4, 3, 0,
                 LocalDateTime.of(2026, 12, 3, 12, 0)), dec4, false, false, false);
         long taste = fx.trial(newUser(), routineId, taeId, "TASTE", "COMPLETED", dec4, 3, 2, 2,
@@ -195,10 +198,15 @@ class StatsApiTest extends ApiTestSupport {
     // ───────────── 칭호 ─────────────
 
     @Test
-    @DisplayName("칭호: 7일 이상 루틴을 달성률 80% 이상으로 완주한 서로 다른 루틴 2개(같은 루틴 두 번·6일 루틴·70%·맛보기는 안 셈) → '새싹', 내 정보·로그인·작성자 칭호에 표시")
+    @DisplayName("칭호: 7일 이상 루틴을 달성률 80% 이상으로 완주한 서로 다른 루틴 2개(같은 루틴 두 번·6일 루틴·70%·체험·내 루틴 하기는 안 셈) → '새싹', 내 정보·로그인·작성자 칭호에 표시")
     void titleCountsDistinctQualifiedRoutines() throws Exception {
         String mina = signupAndLogin("mina@example.com", "민아");
         long minaId = userId("mina@example.com");
+        mockMvc.perform(get("/api/auth/me").header(AUTHORIZATION, bearer(mina)))
+                .andExpect(jsonPath("$.title").doesNotExist());
+        // 내 루틴 하기는 100%로 완주해도 칭호에 안 셈 → 혼자 만들고 혼자 채워 칭호를 얻을 수 없다 (12-5)
+        long minaOwn = createRoutine(mina, simple("민아의 7일 루틴", 7));
+        fx.ended(minaId, minaOwn, minaId, true, 7, 7);
         mockMvc.perform(get("/api/auth/me").header(AUTHORIZATION, bearer(mina)))
                 .andExpect(jsonPath("$.title").doesNotExist());
 
@@ -212,7 +220,7 @@ class StatsApiTest extends ApiTestSupport {
         fx.ended(minaId, tenC, taeId, true, 10, 8);  // 80% 경계값 → 셈
         fx.ended(minaId, tenD, taeId, true, 10, 7);  // 70% → 안 셈
         fx.trial(minaId, tenD, taeId, "TASTE", "COMPLETED", LocalDate.of(2026, 11, 1), 7, 7, 7,
-                LocalDateTime.of(2026, 11, 8, 0, 0)); // 맛보기 → 안 셈
+                LocalDateTime.of(2026, 11, 8, 0, 0)); // 체험 → 안 셈
 
         mockMvc.perform(get("/api/auth/me").header(AUTHORIZATION, bearer(mina)))
                 .andExpect(jsonPath("$.title").value("새싹"));

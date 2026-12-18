@@ -78,15 +78,19 @@ public class ReviewService {
         if (!trial.isOwnedBy(user.id())) {
             throw new ApiException(ErrorCode.FORBIDDEN, "내 도전에만 후기를 남길 수 있습니다.");
         }
+        // 내 루틴 하기에는 후기·하트를 받지 않는다 (자기 루틴에 하트를 줄 수 없게, 12-5)
+        if (trial.isOwnRoutine()) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "내 루틴에는 후기·하트를 남길 수 없습니다. 해 보니 고칠 곳이 있었다면 루틴을 고쳐 보세요.");
+        }
 
-        // ⑤ 끝까지 간 도전(완주·맛보기 완료)만. 날짜가 지나 사실상 끝난 도전은 여기서 완주로 저장한다(끝 처리)
+        // ⑤ 끝까지 간 도전(완주·체험 완료)만. 날짜가 지나 사실상 끝난 도전은 여기서 완주로 저장한다(끝 처리)
         trial.settleIfOver(today);
         if (trial.getStatus() == TrialStatus.ACTIVE) {
             throw new ApiException(ErrorCode.STATE_CONFLICT,
                     "아직 진행 중인 도전입니다. 마지막 일차(" + trial.getEndDate() + ")가 끝나면 후기를 남길 수 있습니다.");
         }
         if (trial.getStatus() != TrialStatus.COMPLETED) {
-            throw new ApiException(ErrorCode.STATE_CONFLICT, "끝까지 간 도전(완주·맛보기 완료)에만 후기를 남길 수 있습니다.");
+            throw new ApiException(ErrorCode.STATE_CONFLICT, "끝까지 간 도전(완주·체험 완료)에만 후기를 남길 수 있습니다.");
         }
         // ⑥ 도전 하나에 후기 하나 (최종 방어선: uk_reviews_trial)
         if (reviewRepository.existsByTrialId(trial.getId())) {
@@ -155,8 +159,8 @@ public class ReviewService {
         if (written.isPresent()) {
             return new ReviewStatusResponse(false, false, null, written.get());
         }
-        if (trial.statusOn(today) != TrialStatus.COMPLETED) {
-            return ReviewStatusResponse.CLOSED;
+        if (trial.isOwnRoutine() || trial.statusOn(today) != TrialStatus.COMPLETED) {
+            return ReviewStatusResponse.CLOSED; // 내 루틴 하기는 후기 칸을 열지 않는다 (12-5)
         }
         Optional<String> blocked = heartBlockedReason(trial);
         return new ReviewStatusResponse(true, blocked.isEmpty(), blocked.orElse(null), null);
@@ -167,7 +171,7 @@ public class ReviewService {
     /** 하트를 줄 수 없는 이유. 줄 수 있으면 비어 있음 (도전이 끝까지 간 상태라는 것은 부르는 쪽이 확인) */
     private Optional<String> heartBlockedReason(Trial trial) {
         if (trial.getScope() != TrialScope.FULL) {
-            return Optional.of("맛보기 도전에는 하트를 줄 수 없습니다. 하트는 루틴 전체를 완주한 사람만 줄 수 있습니다.");
+            return Optional.of("체험 도전에는 하트를 줄 수 없습니다. 하트는 루틴 전체를 완주한 사람만 줄 수 있습니다.");
         }
         // 달성률 70% 이상: 완료 일차 × 100 ≥ 할 일이 있는 일차 × 70 (정수 비교)
         if (!StatsRules.atLeast(trial.getDoneDays(), trial.getWorkDays(), StatsRules.HEART_PERCENT)) {
@@ -185,7 +189,7 @@ public class ReviewService {
         return userId + ":" + routineId;
     }
 
-    /** 맛보기 후기면 맛본 일수, 아니면 null */
+    /** 체험 후기면 체험한 일수, 아니면 null */
     private static Integer tasteDays(TrialScope scope, int durationDays) {
         return scope == TrialScope.TASTE ? durationDays : null;
     }

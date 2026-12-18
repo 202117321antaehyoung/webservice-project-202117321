@@ -1,9 +1,14 @@
 package kr.ac.jbnu.ath.webserviceproject202117321.trial;
 
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.day;
+import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.dayOf;
+import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.everyday;
+import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.item;
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.restDay;
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.routine;
+import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.routineOf;
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.simple;
+import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.weekRoutine;
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.with;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -59,12 +64,10 @@ class TrialApiTest extends ApiTestSupport {
     // ───────────── 정상 처리 ─────────────
 
     @Test
-    @DisplayName("정상: 3일 루틴 따라 하기 → 201, 시작할 때 할 일 복사(스냅샷)·일차 기록 3행, 오늘이 1일차·상태 진행 중")
+    @DisplayName("정상: 3일 루틴 따라 하기 → 201, 시작할 때 할 일·걸리는 시간 복사(스냅샷)·일차 기록 3행, 오늘이 1일차·상태 진행 중")
     void startFollow() throws Exception {
-        long routineId = createRoutine(tae, routine("토익 3일", "STUDY", 60, List.of(
-                Map.of("rest", false, "items", List.of(
-                        Map.of("startTime", "07:30", "content", "단어 50개"),
-                        Map.of("content", "듣기 1회"))),
+        long routineId = createRoutine(tae, routineOf("토익 3일", "STUDY", List.of(
+                dayOf(item("단어 50개", 30), item("듣기 1회", 20)),
                 day("문법 1장"),
                 day("모의고사 1회"))));
 
@@ -87,10 +90,10 @@ class TrialApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.days[0].state").value("TODAY"))
                 .andExpect(jsonPath("$.days[0].totalCount").value(2))
                 .andExpect(jsonPath("$.days[0].requiredCount").value(2))
-                .andExpect(jsonPath("$.days[0].items[0].startTime").value("07:30"))
                 .andExpect(jsonPath("$.days[0].items[0].content").value("단어 50개"))
+                .andExpect(jsonPath("$.days[0].items[0].minutes").value(30))
                 .andExpect(jsonPath("$.days[0].items[0].checked").value(false))
-                .andExpect(jsonPath("$.days[0].items[1].startTime").doesNotExist())
+                .andExpect(jsonPath("$.days[0].items[1].minutes").value(20))
                 .andExpect(jsonPath("$.days[1].state").value("UPCOMING"))
                 .andExpect(jsonPath("$.days[2].date").value("2026-12-09"));
 
@@ -351,15 +354,80 @@ class TrialApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.days[0].items[0].checked").value(false));
     }
 
-    @Test
-    @DisplayName("인증·권한 위반: 내가 만든 루틴을 따라 하기 → 403")
-    void cannotFollowOwnRoutine() throws Exception {
-        long routineId = createRoutine(tae, simple("내 루틴", 3));
+    // ───────────── 내 루틴 하기 (12-5) ─────────────
 
+    @Test
+    @DisplayName("정상(내 루틴 하기): 작성자가 자기 비공개 루틴 시작 → 201, ownRoutine true·FULL / 관리자가 숨긴 내 루틴 시작 → 409, 도전은 1건만")
+    void ownerCanFollowOwnRoutine() throws Exception {
+        long routineId = createRoutine(tae, simple("내 루틴", 3));
+        mockMvc.perform(patch("/api/routines/{id}/visibility", routineId)
+                        .header(AUTHORIZATION, bearer(tae))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("visibility", "PRIVATE")))
+                .andExpect(status().isOk());
+
+        // 비공개여도 내 루틴이면 시작할 수 있다 (나만 쓰는 플래너)
         startTrialRequest(tae, routineId, today())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.trial.ownRoutine").value(true))
+                .andExpect(jsonPath("$.trial.mode").value("FOLLOW"))
+                .andExpect(jsonPath("$.trial.scope").value("FULL"))
+                .andExpect(jsonPath("$.review.canWrite").value(false));
+
+        // 관리자가 숨긴 루틴은 작성자도 시작할 수 없다
+        long hidden = createRoutine(tae, simple("숨긴 루틴", 3));
+        jdbcTemplate.update("UPDATE routines SET status = 'HIDDEN', hidden_reason = '테스트' WHERE id = ?", hidden);
+        startTrialRequest(tae, hidden, today())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("관리자가 숨긴 루틴은 시작할 수 없습니다."));
+        assertThat(count("trials")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("내 루틴 하기는 공개 숫자·잠금·후기에서 빠짐: 작성자만 하는 중 → 진행 중 0명·hasTrials false·기간 변경 200 "
+            + "→ 다른 사람이 시작 → 진행 중 1명·hasTrials true·기간 변경 409 → 작성자가 끝까지 해도 끝난 도전 0건·작성자 기록 0건·"
+            + "1일차는 1명 중 0명, 후기 403")
+    void ownRoutineTrialStaysOutOfPublicNumbers() throws Exception {
+        long routineId = createRoutine(tae, simple("3일 루틴", 3));
+        long own = startTrial(tae, routineId, today());
+        mockMvc.perform(get("/api/routines/{id}", routineId).header(AUTHORIZATION, bearer(tae)))
+                .andExpect(jsonPath("$.stats.activeCount").value(0))
+                .andExpect(jsonPath("$.hasTrials").value(false));
+        // 내 도전만 있으면 분야·기간을 바꿀 수 있다 (내 도전은 시작할 때 복사한 3일 그대로)
+        updateRoutine(routineId, simple("3일 루틴", 4)).andExpect(status().isOk());
+
+        startTrial(mina, routineId, today());
+        mockMvc.perform(get("/api/routines/{id}", routineId).header(AUTHORIZATION, bearer(tae)))
+                .andExpect(jsonPath("$.stats.activeCount").value(1))
+                .andExpect(jsonPath("$.hasTrials").value(true));
+        updateRoutine(routineId, simple("3일 루틴", 5))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(startsWith("다른 사람의 도전 기록이 있는 루틴은")));
+
+        // 작성자는 3일을 모두 해내고, 민아는 아무것도 하지 않음
+        doDay(tae, own, 1);
+        nextDay();
+        doDay(tae, own, 2);
+        nextDay();
+        doDay(tae, own, 3);
+
+        long taeId = dbInt("SELECT id FROM users WHERE email = ?", "tae@example.com");
+        mockMvc.perform(get("/api/routines/{id}", routineId))
+                .andExpect(jsonPath("$.stats.endedCount").value(0))
+                .andExpect(jsonPath("$.stats.activeCount").value(1))
+                .andExpect(jsonPath("$.dayStats[0].reached").value(1)) // 민아만 맞음 (작성자 제외)
+                .andExpect(jsonPath("$.dayStats[0].done").value(0));
+        mockMvc.perform(get("/api/users/{id}/routines", taeId))
+                .andExpect(jsonPath("$.record.endedCount").value(0));
+
+        mockMvc.perform(get("/api/trials/{id}", own).header(AUTHORIZATION, bearer(tae)))
+                .andExpect(jsonPath("$.trial.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.trial.ownRoutine").value(true))
+                .andExpect(jsonPath("$.review.canWrite").value(false));
+        reviewRequest(tae, own, true, "좋았어요")
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("내가 만든 루틴은 따라 할 수 없습니다. 다른 사람의 루틴을 골라 주세요."));
-        assertThat(count("trials")).isZero();
+                .andExpect(jsonPath("$.message").value(startsWith("내 루틴에는 후기·하트를 남길 수 없습니다.")));
+        assertThat(count("reviews")).isZero();
     }
 
     // ───────────── 입력·상태 오류 ─────────────
@@ -394,6 +462,44 @@ class TrialApiTest extends ApiTestSupport {
 
         startTrialRequest(mina, a, today()).andExpect(status().isCreated());
         startTrialRequest(mina, b, today().plusDays(7)).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("입력·상태 오류: 요일 루틴을 화요일(12/8)에 시작 → 400 DATE_NOT_ALLOWED와 가장 가까운 월요일 안내, 도전 0건 "
+            + "/ 월요일(오늘 12/7, 다음 주 12/14)은 시작 가능")
+    void weekRoutineStartsOnMonday() throws Exception {
+        long week = createRoutine(tae, weekRoutine("주 6일 홈트", "WORKOUT", 1));
+
+        startTrialRequest(mina, week, today().plusDays(1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("DATE_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.message").value("요일 루틴은 월요일에만 시작할 수 있습니다. (가장 가까운 월요일: 2026-12-07)"));
+        assertThat(count("trials")).isZero();
+
+        startTrialRequest(mina, week, today()).andExpect(status().isCreated());
+        startTrialRequest(junho, week, today().plusDays(7)).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("정상: 마지막 일차가 쉬는 날인 요일 루틴(월~토 할 일, 일요일 쉼) → 6일차(토)까지 완료해도 진행 중, 7일차(일)는 쉬는 날 "
+            + "→ 일요일이 지나면 완주, 달성률 100%")
+    void weekRoutineEndingWithRestCompletesAfterLastDate() throws Exception {
+        long week = createRoutine(tae, weekRoutine("주 6일 홈트", "WORKOUT", 1));
+        long trialId = startTrial(mina, week, today());
+
+        for (int dayNo = 1; dayNo <= 6; dayNo++) {
+            doDay(mina, trialId, dayNo);
+            nextDay();
+        }
+        mockMvc.perform(get("/api/trials/{id}", trialId).header(AUTHORIZATION, bearer(mina)))
+                .andExpect(jsonPath("$.trial.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.trial.doneDays").value(6))
+                .andExpect(jsonPath("$.days[6].state").value("REST"));
+
+        nextDay();
+        mockMvc.perform(get("/api/trials/{id}", trialId).header(AUTHORIZATION, bearer(mina)))
+                .andExpect(jsonPath("$.trial.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.trial.achievementRate").value(100));
     }
 
     @Test
@@ -569,20 +675,30 @@ class TrialApiTest extends ApiTestSupport {
     // ───────────── 도전 기록이 있는 루틴의 수정·삭제 ─────────────
 
     @Test
-    @DisplayName("입력·상태 오류: 도전 기록이 있는 루틴의 기간·분야 변경 → 409 / 제목·하루 시간·할 일만 바꾸면 200")
+    @DisplayName("입력·상태 오류: 도전 기록이 있는 7일 루틴(작성자 상세에 hasTrials true)의 기간·분야·기간 방식(일수 → 요일) 변경 → 409 "
+            + "/ 이름·사이클(7일 → 1일)·할 일만 바꾸면 200")
     void routineWithTrialsKeepsCategoryAndDuration() throws Exception {
-        long routineId = createRoutine(tae, simple("3일 루틴", 3));
+        long routineId = createRoutine(tae, simple("7일 루틴", 7));
         startTrial(mina, routineId, today());
+        // 작성자의 상세에는 "도전 기록 있음"이 보여서 작성 화면이 그 칸을 잠근다. 다른 사람에게는 false
+        mockMvc.perform(get("/api/routines/{id}", routineId).header(AUTHORIZATION, bearer(tae)))
+                .andExpect(jsonPath("$.hasTrials").value(true));
+        mockMvc.perform(get("/api/routines/{id}", routineId).header(AUTHORIZATION, bearer(mina)))
+                .andExpect(jsonPath("$.hasTrials").value(false));
 
-        updateRoutine(routineId, simple("3일 루틴", 4))
+        updateRoutine(routineId, simple("7일 루틴", 8))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(
-                        "도전 기록이 있는 루틴은 분야와 기간을 바꿀 수 없습니다. 제목·설명·목표·할 일은 고칠 수 있습니다."));
-        updateRoutine(routineId, with(simple("3일 루틴", 3), "category", "WORKOUT"))
+                .andExpect(jsonPath("$.message").value("다른 사람의 도전 기록이 있는 루틴은 분야·기간·기간 방식(일수·요일)을 바꿀 수 없습니다. "
+                        + "이름·설명·사이클·할 일은 고칠 수 있습니다."));
+        updateRoutine(routineId, with(simple("7일 루틴", 7), "category", "WORKOUT"))
                 .andExpect(status().isConflict());
-        updateRoutine(routineId, routine("새 제목", "STUDY", 45, List.of(day("새 할 일"), day("새 할 일"), day("새 할 일"))))
+        updateRoutine(routineId, with(simple("7일 루틴", 7), "scheduleType", "WEEK"))
+                .andExpect(status().isConflict());
+        updateRoutine(routineId, with(routine("새 제목", "STUDY", 45, everyday(7)), "cycleDays", 1))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("새 제목"));
+                .andExpect(jsonPath("$.title").value("새 제목"))
+                .andExpect(jsonPath("$.cycleDays").value(1))
+                .andExpect(jsonPath("$.dailyMinutes").value(45));
     }
 
     @Test

@@ -43,22 +43,34 @@ public class Routine {
     @Column(nullable = false, length = 40)
     private String title;
 
+    /** 설명·꿀팁 (선택, 빈 문자열 가능). 이름이 곧 목표라서 따로 목표 칸은 없다 (12/8 V7에서 goal 삭제) */
     @Column(nullable = false, length = 200)
     private String description;
-
-    @Column(nullable = false, length = 60)
-    private String goal;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private Category category;
 
+    /** 기간 방식: 일수로(DAYS) / 요일로(WEEK, 월~일). 도전 기록이 생기면 바꿀 수 없다 (12-4) */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "schedule_type", nullable = false, length = 10)
+    private ScheduleType scheduleType;
+
     @Column(name = "duration_days", nullable = false)
     private int durationDays;
 
-    @Column(name = "daily_minutes", nullable = false)
-    private int dailyMinutes;
+    /** 사이클 길이(일). 할 일은 일차별로 펼쳐 저장하고, 이 값은 작성 화면이 다시 고칠 때 사이클을 되살리는 데 쓴다 */
+    @Column(name = "cycle_days", nullable = false)
+    private int cycleDays;
+
+    /**
+     * 하루 시간(분): 입력받지 않고 적어 둔 할 일 시간으로 계산한 값 (RoutineDraft.averageDailyMinutes). 목록 거르기에 쓴다.
+     * 걸리는 시간은 선택이라, 시간을 하나도 안 적은 루틴은 null (12-5)
+     */
+    @Column(name = "daily_minutes")
+    private Integer dailyMinutes;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
@@ -116,9 +128,10 @@ public class Routine {
     private void apply(RoutineDraft draft, LocalDateTime now) {
         this.title = draft.title();
         this.description = draft.description();
-        this.goal = draft.goal();
         this.category = draft.category();
+        this.scheduleType = draft.scheduleType();
         this.durationDays = draft.durationDays();
+        this.cycleDays = draft.cycleDays();
         this.dailyMinutes = draft.dailyMinutes();
         this.updatedAt = now;
     }

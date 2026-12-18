@@ -4,7 +4,7 @@ import {
   api, el, formatDate, hideError, param, redirectIfLoggedOut, requireUser, showError, withPending,
 } from './api.js';
 import { renderDayPage } from './planner.js';
-import { dayStatText, linkButton, showPageMessage } from './ui.js';
+import { dayStatText, linkButton, modeText, showPageMessage } from './ui.js';
 
 const main = document.getElementById('main');
 const trialId = Number(param('id'));
@@ -45,7 +45,7 @@ function localErrorBox() {
 }
 
 function render({ trial, days, todayStat, review }) {
-  document.title = `${trial.routineTitle} 도전 - 루틴 스왑`;
+  document.title = `${trial.routineTitle} 도전 - 스위칭`;
   main.replaceChildren();
   hideError(errorBox);
 
@@ -55,7 +55,7 @@ function render({ trial, days, todayStat, review }) {
   const head = el('header', 'detail-head');
   const meta = el('p', 'card-meta');
   meta.append(el('span', 'category-tag', trial.categoryLabel), el('span', 'status-tag', trial.statusLabel),
-    el('span', null, trial.mode === 'SWAP' ? `교환 · ${trial.scope === 'TASTE' ? `맛보기 ${trial.durationDays}일` : '전체'}` : '따라 하기'),
+    el('span', null, modeText(trial)),
     el('span', null, `${formatDate(trial.startDate)} ~ ${formatDate(trial.endDate)}`));
   const title = el('h1', 'detail-title');
   const link = el('a', null, trial.routineTitle);
@@ -63,7 +63,7 @@ function render({ trial, days, todayStat, review }) {
   link.style.textDecoration = 'none';
   title.append(link);
   head.append(meta, title,
-    el('p', null, `달성률 ${trial.achievementRate}% · 할 일이 있는 ${trial.workDays}일 중 ${trial.doneDays}일 해냈어요`));
+    el('p', null, `달성률 ${trial.achievementRate}% · ${trial.doneDays}/${trial.workDays}일 완료`));
   main.append(back, head, banner(trial, todayStat), errorBox);
   if (trial.mode === 'SWAP') main.append(swapNote(trial));
 
@@ -80,17 +80,18 @@ function banner(trial, todayStat) {
   const sep = () => el('span', 'sep', '·');
   if (trial.status === 'ACTIVE' && trial.upcoming) {
     box.append(el('strong', null, `${formatDate(trial.startDate)}에 시작해요`), sep(),
-      el('span', null, '시작일 전에는 체크할 수 없어요'));
+      el('span', null, '시작일부터 체크할 수 있어요'));
   } else if (trial.status === 'ACTIVE') {
     box.append(el('strong', null, `오늘 ${trial.todayDayNo}일차`), sep());
     if (trial.todayRest) {
       box.append(el('span', null, '쉬는 날이에요'));
     } else {
+      // 내 루틴 하기는 공개 숫자에서 빠지므로(12-5) "전체"가 아니라 "스위칭한 사람들"의 숫자다
       box.append(el('span', null, trial.todayDone ? '나 ✓ 완료' : '나 아직'), sep(),
-        el('span', null, `전체 ${dayStatText(todayStat)}`));
+        el('span', null, `${trial.ownRoutine ? '스위칭한 사람들' : '전체'} ${dayStatText(todayStat)}`));
     }
   } else if (trial.status === 'COMPLETED') {
-    box.append(el('strong', null, trial.scope === 'FULL' ? '완주했어요!' : '맛보기를 끝냈어요!'), sep(),
+    box.append(el('strong', null, trial.scope === 'FULL' ? '완주했어요!' : '체험을 끝냈어요!'), sep(),
       el('span', null, `달성률 ${trial.achievementRate}%`));
   } else {
     box.append(el('strong', null, trial.statusLabel), sep(), el('span', null, `${formatDate(trial.endedAt)}에 끝났어요`));
@@ -98,19 +99,19 @@ function banner(trial, todayStat) {
   return box;
 }
 
-/** 교환으로 생긴 도전 안내: 맛보기는 후기만(하트·완주율 제외), 끝나면 전체 도전으로 이어 가기 */
+/** 교환으로 생긴 도전 안내: 체험은 후기만(하트·완주율 제외), 끝나면 전체 도전으로 이어 가기 */
 function swapNote(trial) {
   const box = el('div', 'notice notice-mint swap-note');
   const text = el('p');
   text.append(document.createTextNode(trial.scope === 'TASTE'
-    ? `친구와 교환한 맛보기예요. 이 루틴의 앞 ${trial.durationDays}일만 해 보고, 끝나면 후기를 남겨요. 맛보기는 하트와 완주율에 들어가지 않아요. `
-    : '친구와 교환한 도전이에요. 루틴 전체를 하므로 따라 하기와 똑같이 완주·하트로 인정돼요. '));
+    ? `친구와 교환한 ${trial.durationDays}일 체험이에요. 끝나면 후기를 남겨 주세요. `
+    : '친구와 교환한 도전이에요. 스위칭과 똑같이 인정돼요. '));
   const link = el('a', null, '교환 보기');
   link.href = '/swaps.html';
   text.append(link);
   box.append(text);
   if (trial.scope === 'TASTE' && trial.status === 'COMPLETED') {
-    box.append(linkButton(`/routine.html?id=${trial.routineId}`, '마음에 들었다면 이 루틴 전체 따라 하기', 'btn btn-small'));
+    box.append(linkButton(`/routine.html?id=${trial.routineId}`, '이 루틴 전체로 스위칭', 'btn btn-small'));
   }
   return box;
 }
@@ -120,7 +121,7 @@ function renderDays(trial, days) {
   const section = el('section', 'section');
   section.append(el('h2', 'section-title', '일차'));
   const legend = el('p', 'strip-legend');
-  legend.append(el('span', null, '노란 칸 = 완료'), el('span', null, '빗금 = 놓침'), el('span', null, '굵은 테두리 = 오늘'),
+  legend.append(el('span', null, '연두 = 완료'), el('span', null, '회색 = 놓침'), el('span', null, '굵은 테두리 = 오늘'),
     el('span', null, '점선 = 쉬는 날'));
   const strip = el('div', 'day-strip');
   strip.setAttribute('role', 'group');
@@ -157,7 +158,7 @@ function dayView(trial, day) {
   const pageTitle = `${day.dayNo}일차 · ${formatDate(day.date)}`;
 
   if (day.state === 'REST') {
-    info.append(el('p', null, '쉬는 날이에요. 할 일이 없고 달성률 계산에서도 빠져요.'));
+    info.append(el('p', null, '쉬는 날이에요.'));
     return [renderDayPage({ title: pageTitle, rest: true, items: [] }), info];
   }
 
@@ -165,9 +166,9 @@ function dayView(trial, day) {
   if (!isToday) {
     const notes = {
       DONE: '완료한 일차예요.',
-      MISSED: '놓친 일차예요. 일차는 그날만 체크·완료할 수 있어서 지난 일차는 바꿀 수 없어요.',
-      UPCOMING: `${formatDate(day.date)}에 할 일이에요. 그날이 되면 체크할 수 있어요.`,
-      STOPPED: '도전을 그만둬서 하지 않은 일차예요.',
+      MISSED: '놓친 일차예요. 지난 일차는 바꿀 수 없어요.',
+      UPCOMING: `${formatDate(day.date)}에 할 일이에요.`,
+      STOPPED: '그만둔 뒤의 일차예요.',
     };
     info.append(el('p', null, notes[day.state] ?? day.stateLabel),
       el('p', 'hint', `체크 ${day.checkedCount}/${day.totalCount}개`));
@@ -177,13 +178,13 @@ function dayView(trial, day) {
   // 오늘 일차: 체크할 때마다 서버에 저장하고, 서버가 돌려준 개수로 안내와 완료 버튼을 바꾼다
   const progress = el('p', 'planner-note');
   const dayError = localErrorBox();
-  const completeButton = el('button', 'btn', '오늘 일차 완료');
+  const completeButton = el('button', 'btn', '오늘 완료');
   completeButton.type = 'button';
   const updateProgress = (checked, total, required) => {
     const remaining = required - checked;
     progress.textContent = remaining > 0
-      ? `${total}개 중 ${checked}개 체크, ${remaining}개만 더 하면 완료!`
-      : `${total}개 중 ${checked}개 체크, 이제 완료할 수 있어요!`;
+      ? `${checked}/${total} 체크 · ${remaining}개 더 하면 완료`
+      : `${checked}/${total} 체크 · 이제 완료할 수 있어요`;
     completeButton.disabled = remaining > 0;
   };
 
@@ -220,13 +221,21 @@ function dayView(trial, day) {
   });
 
   info.append(dayError, progress, completeButton,
-    el('p', 'hint', `할 일의 70% 이상(${day.requiredCount}개)을 체크하면 완료할 수 있어요. 오늘이 지나면 이 일차는 놓친 날로 남아요.`));
+    el('p', 'hint', `${day.requiredCount}개 이상 체크하면 완료할 수 있어요. 오늘이 지나면 놓친 날이 돼요.`));
   return [page, info];
 }
 
 /** 후기·하트: 끝까지 간 도전이면 쓰기, 이미 썼으면 내 후기 */
 function renderReview(trial, review) {
   const section = el('section', 'section');
+  if (trial.ownRoutine) {
+    // 내 루틴 하기 (12-5): 내 루틴에는 후기·하트를 남기지 않는다 (서버도 403). 대신 해 보고 루틴을 다듬도록 안내
+    section.append(el('h2', 'section-title', '루틴 다듬기'),
+      el('p', 'page-sub', '해 보니 고칠 곳이 있었나요? '
+        + '고쳐도 지금 도전은 그대로예요.'),
+      linkButton(`/routine-edit.html?id=${trial.routineId}`, '루틴 고치기', 'btn btn-small btn-secondary'));
+    return section;
+  }
   section.append(el('h2', 'section-title', '후기'));
 
   if (review.written) {
@@ -238,21 +247,21 @@ function renderReview(trial, review) {
     meta.append(el('span', 'muted', formatDate(review.written.createdAt)));
     mine.append(meta);
     if (review.written.comment) mine.append(el('p', 'review-comment', review.written.comment));
-    section.append(mine, linkButton(`/routine.html?id=${trial.routineId}#reviews-title`, '루틴의 다른 후기 보기', 'btn btn-small btn-quiet'));
+    section.append(mine, linkButton(`/routine.html?id=${trial.routineId}#reviews-title`, '다른 후기 보기', 'btn btn-small btn-quiet'));
     return section;
   }
 
   if (!review.canWrite) {
     const why = trial.status === 'ACTIVE'
-      ? `마지막 일차인 ${formatDate(trial.endDate)}까지 가면 후기를 남길 수 있어요.`
-      : '끝까지 간 도전(완주·맛보기 완료)에만 후기를 남길 수 있어요.';
+      ? `${formatDate(trial.endDate)}까지 가면 후기를 남길 수 있어요.`
+      : '끝까지 간 도전에만 후기를 남길 수 있어요.';
     section.append(el('p', 'page-sub', why));
     return section;
   }
 
   const form = el('form', 'form action-panel');
   form.noValidate = true;
-  form.append(el('p', null, '끝까지 해냈어요! 다음 사람을 위해 한 줄 평을 남겨 주세요.'));
+  form.append(el('p', null, '끝까지 해냈어요! 한 줄 평을 남겨 주세요.'));
 
   const heartLabel = el('label', 'check-field');
   const heart = el('input');
@@ -264,7 +273,7 @@ function renderReview(trial, review) {
   if (!review.canHeart && review.heartGuide) form.append(el('p', 'notice notice-peach', review.heartGuide));
 
   const field = el('div', 'field');
-  const label = el('label', null, '한 줄 평 (선택, 200자 이하)');
+  const label = el('label', null, '한 줄 평 (선택)');
   label.htmlFor = 'comment';
   const comment = el('textarea');
   comment.id = 'comment';
@@ -302,8 +311,8 @@ function renderQuit(trial) {
   button.type = 'button';
   button.addEventListener('click', async () => {
     const message = trial.upcoming
-      ? '시작 전이라 취소돼요. 통계에는 들어가지 않아요. 취소할까요?'
-      : '지금 그만두면 중도 포기로 기록되고, 남은 일차는 해내지 못한 것으로 달성률에 들어가요. 그만둘까요?';
+      ? '시작 전이라 기록 없이 취소돼요. 취소할까요?'
+      : '그만두면 중도 포기로 기록되고, 남은 일차는 못 한 날이 돼요. 그만둘까요?';
     if (!confirm(message)) return;
     hideError(quitError);
     try {

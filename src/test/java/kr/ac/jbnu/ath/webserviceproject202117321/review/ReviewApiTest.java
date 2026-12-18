@@ -160,18 +160,18 @@ class ReviewApiTest extends ApiTestSupport {
     }
 
     @Test
-    @DisplayName("맛보기(교환) 도전은 후기만: 하트 → 409, 후기 → 201, 후기 목록에 '맛보기 3일'·그 도전의 달성률")
+    @DisplayName("체험(교환) 도전은 후기만: 하트 → 409, 후기 → 201, 후기 목록에 체험 3일·그 도전의 달성률")
     void tasteReviewHasNoHeart() throws Exception {
         long routineId = createRoutine(tae, simple("7일 루틴", 7));
         long taeId = userRepository.findByEmail("tae@example.com").orElseThrow().getId();
         long minaId = userRepository.findByEmail("mina@example.com").orElseThrow().getId();
-        // 교환(M4)이 아직 없어서, 3일 맛보기를 끝까지 한 기록을 DB에 바로 넣는다 (3일 중 2일 완료)
+        // 교환(M4)이 아직 없어서, 3일 체험을 끝까지 한 기록을 DB에 바로 넣는다 (3일 중 2일 완료)
         long trialId = new StatsFixtures(jdbcTemplate).trial(minaId, routineId, taeId, "TASTE", "COMPLETED",
                 LocalDate.of(2026, 12, 1), 3, 3, 2, LocalDateTime.of(2026, 12, 4, 0, 0));
 
         reviewRequest(mina, trialId, true, "앞부분이 좋았어요")
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(startsWith("맛보기 도전에는 하트를 줄 수 없습니다.")));
+                .andExpect(jsonPath("$.message").value(startsWith("체험 도전에는 하트를 줄 수 없습니다.")));
         reviewRequest(mina, trialId, false, "앞부분이 좋았어요")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.taste").value(true))
@@ -261,7 +261,7 @@ class ReviewApiTest extends ApiTestSupport {
         for (long trialId : new long[]{quitTrial, canceledTrial}) {
             reviewRequest(mina, trialId, false, "그만뒀어요")
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.message").value("끝까지 간 도전(완주·맛보기 완료)에만 후기를 남길 수 있습니다."));
+                    .andExpect(jsonPath("$.message").value("끝까지 간 도전(완주·체험 완료)에만 후기를 남길 수 있습니다."));
         }
         assertThat(count("reviews")).isZero();
     }

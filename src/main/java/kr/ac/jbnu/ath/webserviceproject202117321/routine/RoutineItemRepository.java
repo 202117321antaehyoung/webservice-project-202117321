@@ -1,7 +1,6 @@
 package kr.ac.jbnu.ath.webserviceproject202117321.routine;
 
 import java.sql.Types;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,12 +20,12 @@ import org.springframework.stereotype.Repository;
 public class RoutineItemRepository {
 
     private static final String INSERT = """
-            INSERT INTO routine_items (routine_id, day_no, position, start_time, content)
+            INSERT INTO routine_items (routine_id, day_no, position, content, minutes)
             VALUES (?, ?, ?, ?, ?)
             """;
 
-    // 각 ? 자리의 SQL 타입. 시각이 없는(null) 할 일도 TIME 타입의 null로 저장되게 알려 준다
-    private static final int[] INSERT_TYPES = {Types.BIGINT, Types.INTEGER, Types.INTEGER, Types.TIME, Types.VARCHAR};
+    // 각 ? 자리의 SQL 타입. minutes는 걸리는 시간(분)이고, 새로 저장하는 할 일은 RoutineDraft가 1~600분을 확인했다
+    private static final int[] INSERT_TYPES = {Types.BIGINT, Types.INTEGER, Types.INTEGER, Types.VARCHAR, Types.INTEGER};
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -39,7 +38,7 @@ public class RoutineItemRepository {
         List<Object[]> rows = new ArrayList<>();
         for (DayPlan day : days) {
             for (PlanItem item : day.items()) {
-                rows.add(new Object[]{routineId, day.dayNo(), item.position(), item.startTime(), item.content()});
+                rows.add(new Object[]{routineId, day.dayNo(), item.position(), item.content(), item.minutes()});
             }
         }
         jdbcTemplate.batchUpdate(INSERT, rows, INSERT_TYPES);
@@ -56,14 +55,15 @@ public class RoutineItemRepository {
             itemsByDay.add(new ArrayList<>());
         }
         jdbcTemplate.query("""
-                        SELECT day_no, position, start_time, content FROM routine_items
+                        SELECT day_no, position, content, minutes FROM routine_items
                         WHERE routine_id = ? ORDER BY day_no, position
                         """,
                 rs -> {
                     int dayNo = rs.getInt("day_no");
                     if (dayNo >= 1 && dayNo <= durationDays) {
+                        // getObject(…, Integer.class): 12/8 전에 만든 할 일은 시간이 NULL → 0이 아니라 null로 읽는다
                         itemsByDay.get(dayNo - 1).add(new PlanItem(rs.getInt("position"),
-                                rs.getObject("start_time", LocalTime.class), rs.getString("content")));
+                                rs.getString("content"), rs.getObject("minutes", Integer.class)));
                     }
                 },
                 routineId);

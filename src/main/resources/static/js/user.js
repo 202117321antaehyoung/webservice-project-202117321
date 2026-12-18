@@ -13,7 +13,7 @@ try {
 }
 
 function render({ user, record, routines }) {
-  document.title = `${user.nickname} - 루틴 스왑`;
+  document.title = `${user.nickname} - 스위칭`;
   main.replaceChildren();
 
   const head = el('header', 'detail-head');
@@ -23,11 +23,11 @@ function render({ user, record, routines }) {
 
   const recordLine = el('p', 'page-sub');
   recordLine.textContent = record.endedCount === 0
-    ? '아직 이 사람의 루틴으로 끝난 도전이 없어요.'
-    : `이 사람의 루틴들을 합친 기록: 끝난 도전 ${record.endedCount}건, 완주 ${record.completedCount}건 · ${ratesText(record)}`;
+    ? '아직 끝난 도전이 없어요.'
+    : `전체 기록: 완주 ${record.completedCount}/${record.endedCount}건 · ${ratesText(record)}`;
   head.append(recordLine);
   if (!record.verified) {
-    head.append(el('p', 'hint', '루틴들을 합쳐 끝난 도전 20건 이상, 완주율·달성률 모두 70% 이상이면 검증된 작성자가 돼요.'));
+    head.append(el('p', 'hint', '끝난 도전 20건 이상, 완주율·달성률 70% 이상이면 검증된 작성자가 돼요.'));
   }
   main.append(head);
 

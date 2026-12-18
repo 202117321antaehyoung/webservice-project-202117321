@@ -169,10 +169,11 @@ Host 202117321
 
 ### 8-2. 코드를 고친 뒤 다시 배포
 
-노트북에서 커밋·푸시한 다음 서버에서:
+노트북에서 커밋·푸시한 다음 서버에서 (새 마이그레이션이 있으면 먼저 DB 백업: `mkdir -p ~/backups` 후 8-3의 백업 명령을 `> ~/backups/before-날짜.sql`로. 12/8 M3·M4 배포 때 이렇게 함):
 
 ```sh
 cd ~/webservice-project-202117321
+df -h /
 git pull
 docker compose up -d --build
 docker image prune -f

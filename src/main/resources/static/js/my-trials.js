@@ -1,6 +1,6 @@
 // 내 도전 목록: 진행 중 / 시작 전 / 끝난 도전, 동시 도전 n/10
 import { api, el, formatDate, redirectIfLoggedOut, requireUser } from './api.js';
-import { emptyState, linkButton, showPageMessage } from './ui.js';
+import { emptyState, linkButton, modeText, showPageMessage } from './ui.js';
 
 const main = document.getElementById('main');
 await requireUser(document.getElementById('nav'));
@@ -17,12 +17,12 @@ main.replaceChildren();
 const head = el('div', 'page-head');
 const text = el('div');
 text.append(el('h1', 'page-title', '내 도전'),
-  el('p', 'page-sub', `동시 도전 ${mine.activeCount}/${mine.maxActive} · 시작 전 도전도 한 칸으로 세요.`));
-head.append(text, linkButton('/', '루틴 둘러보기', 'btn btn-small btn-secondary'));
+  el('p', 'page-sub', `동시 도전 ${mine.activeCount}/${mine.maxActive} (시작 전 포함)`));
+head.append(text, linkButton('/', '둘러보기', 'btn btn-small btn-secondary'));
 main.append(head);
 
 if (mine.items.length === 0) {
-  main.append(emptyState('아직 도전이 없어요. 루틴을 골라 따라 해 보세요.', linkButton('/', '루틴 둘러보기')));
+  main.append(emptyState('아직 도전이 없어요.', linkButton('/', '루틴 둘러보기')));
 } else {
   // 서버가 진행 중 → 시작 전 → 끝난 순서로 보내 준다. 같은 묶음끼리 제목을 붙인다
   const groups = [
@@ -48,7 +48,7 @@ function trialRow(trial) {
   const meta = el('p', 'card-meta');
   meta.append(el('span', 'category-tag', trial.categoryLabel),
     el('span', 'status-tag', trial.statusLabel),
-    el('span', null, trial.mode === 'SWAP' ? `교환 · ${trial.scope === 'TASTE' ? '맛보기' : '전체'}` : '따라 하기'),
+    el('span', null, modeText(trial)),
     el('span', null, `${formatDate(trial.startDate)} ~ ${formatDate(trial.endDate)}`));
   const title = el('h3');
   const link = el('a', null, trial.routineTitle);

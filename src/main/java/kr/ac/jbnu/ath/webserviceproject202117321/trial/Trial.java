@@ -134,7 +134,7 @@ public class Trial {
 
     /**
      * 교환 도전 (M4-2): 상대 루틴을 1일차부터 교환 기간만큼 한다.
-     * 교환 기간이 루틴 기간과 같으면 루틴 전체(FULL, 완주로 인정), 짧으면 맛보기(TASTE)
+     * 교환 기간이 루틴 기간과 같으면 루틴 전체(FULL, 완주로 인정), 짧으면 체험(TASTE)
      */
     public static Trial forSwap(Long userId, Routine routine, Long swapId, LocalDate startDate, int swapDays,
                                 int workDays, LocalDateTime now) {
@@ -197,6 +197,14 @@ public class Trial {
 
     public boolean isOwnedBy(Long userId) {
         return this.userId.equals(userId);
+    }
+
+    /**
+     * 내 루틴 하기인지: 루틴을 만든 사람이 자기 루틴을 하는 도전 (12-5).
+     * 이런 도전은 공개 숫자(완주율·달성률·칭호 …)에 넣지 않고 후기·하트도 받지 않는다
+     */
+    public boolean isOwnRoutine() {
+        return userId.equals(routineOwnerId);
     }
 
     // ───────────── 상태 변경 ─────────────

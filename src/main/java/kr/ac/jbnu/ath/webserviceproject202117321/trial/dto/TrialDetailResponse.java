@@ -1,7 +1,6 @@
 package kr.ac.jbnu.ath.webserviceproject202117321.trial.dto;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -25,8 +24,6 @@ import kr.ac.jbnu.ath.webserviceproject202117321.trial.TrialRules;
 public record TrialDetailResponse(TrialSummaryResponse trial, List<DayResponse> days, DayStatResponse todayStat,
                                   ReviewStatusResponse review) {
 
-    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
-
     /**
      * 일차 하나.
      *
@@ -36,8 +33,8 @@ public record TrialDetailResponse(TrialSummaryResponse trial, List<DayResponse> 
                               int checkedCount, int totalCount, int requiredCount, List<ItemResponse> items) {
     }
 
-    /** 할 일 하나. id는 체크·해제 요청에 쓴다. 시각이 없으면 startTime = null */
-    public record ItemResponse(long id, String startTime, String content, boolean checked) {
+    /** 할 일 하나. id는 체크·해제 요청에 쓴다. minutes는 걸리는 시간(분), 12/8 전에 시작한 도전은 null */
+    public record ItemResponse(long id, String content, Integer minutes, boolean checked) {
     }
 
     public static TrialDetailResponse of(Trial trial, LocalDate today, List<DayRecord> records, List<ItemRecord> items,
@@ -51,8 +48,7 @@ public record TrialDetailResponse(TrialSummaryResponse trial, List<DayResponse> 
             itemsByDay.add(new ArrayList<>());
         }
         for (ItemRecord item : items) {
-            String time = item.startTime() == null ? null : item.startTime().format(HH_MM);
-            itemsByDay.get(item.dayNo() - 1).add(new ItemResponse(item.id(), time, item.content(), item.checked()));
+            itemsByDay.get(item.dayNo() - 1).add(new ItemResponse(item.id(), item.content(), item.minutes(), item.checked()));
         }
 
         List<DayResponse> days = new ArrayList<>(trial.getDurationDays());

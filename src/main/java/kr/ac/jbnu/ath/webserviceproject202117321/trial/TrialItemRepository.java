@@ -4,7 +4,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,8 +17,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class TrialItemRepository {
 
-    /** 체크리스트 한 줄 */
-    public record ItemRecord(long id, int dayNo, int position, LocalTime startTime, String content, boolean checked) {
+    /** 체크리스트 한 줄. minutes는 걸리는 시간(분), 12/8 전에 시작한 도전의 할 일은 null */
+    public record ItemRecord(long id, int dayNo, int position, String content, Integer minutes, boolean checked) {
     }
 
     /** 한 일차의 할 일 수와 체크한 수 */
@@ -39,8 +38,8 @@ public class TrialItemRepository {
      */
     public int copyFromRoutine(long trialId, long routineId, int lastDayNo) {
         return jdbcTemplate.update("""
-                INSERT INTO trial_items (trial_id, day_no, position, start_time, content, checked)
-                SELECT ?, day_no, position, start_time, content, FALSE
+                INSERT INTO trial_items (trial_id, day_no, position, content, minutes, checked)
+                SELECT ?, day_no, position, content, minutes, FALSE
                 FROM routine_items
                 WHERE routine_id = ? AND day_no <= ?
                 """, trialId, routineId, lastDayNo);
@@ -49,7 +48,7 @@ public class TrialItemRepository {
     /** 도전의 모든 할 일 (일차 → 순서대로) */
     public List<ItemRecord> findAll(long trialId) {
         return jdbcTemplate.query("""
-                        SELECT id, day_no, position, start_time, content, checked FROM trial_items
+                        SELECT id, day_no, position, content, minutes, checked FROM trial_items
                         WHERE trial_id = ? ORDER BY day_no, position
                         """,
                 (rs, i) -> toRecord(rs), trialId);
@@ -58,7 +57,7 @@ public class TrialItemRepository {
     /** 이 도전의 할 일 하나. 다른 도전의 할 일 번호를 넣으면 찾지 못한다(빈 값) */
     public Optional<ItemRecord> find(long trialId, long itemId) {
         return jdbcTemplate.query("""
-                        SELECT id, day_no, position, start_time, content, checked FROM trial_items
+                        SELECT id, day_no, position, content, minutes, checked FROM trial_items
                         WHERE id = ? AND trial_id = ?
                         """,
                 (rs, i) -> toRecord(rs), itemId, trialId).stream().findFirst();
@@ -84,6 +83,6 @@ public class TrialItemRepository {
 
     private static ItemRecord toRecord(ResultSet rs) throws SQLException {
         return new ItemRecord(rs.getLong("id"), rs.getInt("day_no"), rs.getInt("position"),
-                rs.getObject("start_time", LocalTime.class), rs.getString("content"), rs.getBoolean("checked"));
+                rs.getString("content"), rs.getObject("minutes", Integer.class), rs.getBoolean("checked"));
     }
 }

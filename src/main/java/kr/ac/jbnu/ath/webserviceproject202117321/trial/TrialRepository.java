@@ -44,6 +44,12 @@ public interface TrialRepository extends JpaRepository<Trial, Long> {
     /** 여러 교환의 도전을 한 번에 (내 교환 목록) */
     List<Trial> findBySwapIdIn(Collection<Long> swapIds);
 
-    /** 이 루틴에 도전 기록이 하나라도 있는지 (루틴 삭제·수정 규칙에 씀) */
+    /** 이 루틴에 도전 기록이 하나라도 있는지 (루틴 삭제 규칙: 있으면 실제 삭제 대신 DELETED) */
     boolean existsByRoutineId(Long routineId);
+
+    /**
+     * 이 루틴에 userId가 아닌 사람의 도전 기록이 있는지 (루틴 수정 잠금: 작성자 번호를 넣으면 "다른 사람의 도전 기록").
+     * 작성자 자신의 도전(내 루틴 하기)은 공개 숫자에 들어가지 않아서 잠금 이유가 되지 않는다 (12-5)
+     */
+    boolean existsByRoutineIdAndUserIdNot(Long routineId, Long userId);
 }

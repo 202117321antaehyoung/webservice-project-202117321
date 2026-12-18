@@ -83,7 +83,8 @@ public class RoutineService {
 
     /**
      * 수정. 작성자만, 숨김·삭제된 루틴은 불가. 일차별 할 일은 지우고 새로 넣는다(교체).
-     * 도전 기록이 있으면 분야·기간은 바꿀 수 없다 (통계·하트가 성격이 다른 루틴의 기록으로 섞이지 않게).
+     * 도전 기록이 있으면 분야·기간·기간 방식(일수·요일)은 바꿀 수 없다 (통계·하트가 성격이 다른 루틴의 기록으로 섞이지 않게).
+     * 사이클 길이와 할 일은 고칠 수 있다 (12-4).
      * 이미 시작한 도전은 체크리스트를 복사해 두었으므로(스냅샷) 수정의 영향을 받지 않는다.
      */
     @Transactional
@@ -94,11 +95,13 @@ public class RoutineService {
             throw new ApiException(ErrorCode.STATE_CONFLICT, "관리자가 숨긴 루틴은 고칠 수 없습니다.");
         }
         RoutineDraft draft = RoutineDraft.from(request);
-        boolean categoryOrDurationChanged = draft.category() != routine.getCategory()
-                || draft.durationDays() != routine.getDurationDays();
-        if (categoryOrDurationChanged && trialRepository.existsByRoutineId(routine.getId())) {
+        boolean shapeChanged = draft.category() != routine.getCategory()
+                || draft.durationDays() != routine.getDurationDays()
+                || draft.scheduleType() != routine.getScheduleType();
+        // 잠금은 다른 사람의 도전 기록만 센다. 내 루틴 하기는 스냅샷이고 공개 숫자에 안 들어가서 섞일 일이 없다 (12-5)
+        if (shapeChanged && trialRepository.existsByRoutineIdAndUserIdNot(routine.getId(), user.id())) {
             throw new ApiException(ErrorCode.STATE_CONFLICT,
-                    "도전 기록이 있는 루틴은 분야와 기간을 바꿀 수 없습니다. 제목·설명·목표·할 일은 고칠 수 있습니다.");
+                    "다른 사람의 도전 기록이 있는 루틴은 분야·기간·기간 방식(일수·요일)을 바꿀 수 없습니다. 이름·설명·사이클·할 일은 고칠 수 있습니다.");
         }
 
         routine.update(draft, now());
@@ -241,7 +244,9 @@ public class RoutineService {
 
         RoutineStats stats = statsService.routineStats(routine.getId());
         OwnerResponse owner = ownersOf(List.of(routine.getOwner())).get(routine.getOwner().getId());
-        return RoutineDetailResponse.of(routine, days, mine, stats, owner, dayStats);
+        // 작성자에게만: 도전 기록이 있으면 작성 화면이 분야·기간·기간 방식 칸을 잠근다 (수정 규칙은 update()가 다시 검사)
+        boolean hasTrials = mine && trialRepository.existsByRoutineIdAndUserIdNot(routine.getId(), routine.getOwner().getId());
+        return RoutineDetailResponse.of(routine, days, mine, hasTrials, stats, owner, dayStats);
     }
 
     /** 작성자들의 닉네임 + 칭호 + 검증 여부 (사람이 여러 명이어도 쿼리 2번) */
@@ -287,8 +292,9 @@ public class RoutineService {
         if (minDays != null && maxDays != null && minDays > maxDays) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "최소 기간이 최대 기간보다 길 수 없습니다.");
         }
-        if (maxMinutes != null && (maxMinutes < 5 || maxMinutes > 1440)) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "하루 시간은 5~1440분 사이로 골라 주세요.");
+        // 하루 시간은 할 일 시간의 평균이라 1분부터 있을 수 있다 (12/8 전에는 입력값 5분 이상)
+        if (maxMinutes != null && (maxMinutes < 1 || maxMinutes > RoutineDraft.MINUTES_PER_DAY)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "하루 시간은 1~1440분 사이로 골라 주세요.");
         }
         if (page < 0 || page > 10_000) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "쪽 번호가 올바르지 않습니다.");

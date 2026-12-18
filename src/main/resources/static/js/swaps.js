@@ -1,5 +1,5 @@
 // 내 교환: 받은 신청(수락·거절), 보낸 신청(취소), 시작 전·진행 중(시작 전이면 확정 취소), 지난 교환
-// 상태(만료·끝남 포함)와 맛보기/전체 범위는 서버가 오늘 기준으로 계산해서 보내 준 값을 그대로 쓴다.
+// 상태(만료·끝남 포함)와 체험/전체 범위는 서버가 오늘 기준으로 계산해서 보내 준 값을 그대로 쓴다.
 import {
   api, el, formatDate, hideError, param, redirectIfLoggedOut, requireUser, showError, todayKst, addDays, withPending,
 } from './api.js';
@@ -14,7 +14,7 @@ errorBox.tabIndex = -1;
 errorBox.hidden = true;
 
 const sentId = Number(param('sent')); // 방금 신청한 교환 (신청 화면에서 넘어옴)
-await load(sentId ? '교환을 신청했어요. 친구가 시작일 전까지 수락하면 두 사람의 도전이 함께 생겨요.' : null);
+await load(sentId ? '교환을 신청했어요. 친구가 수락하면 두 사람의 도전이 함께 시작돼요.' : null);
 
 async function load(notice) {
   let result;
@@ -33,15 +33,15 @@ function render(swaps, notice) {
   const head = el('div', 'page-head');
   const text = el('div');
   text.append(el('h1', 'page-title', '내 교환'),
-    el('p', 'page-sub', '친구와 서로의 루틴을 1·3·7일 동안 해 봐요. 루틴 기간과 같으면 전체 도전(완주·하트), 짧으면 맛보기(후기만)예요.'));
-  head.append(text, linkButton('/swap-new.html', '맛봐 줄 사람 찾기', 'btn btn-small'));
+    el('p', 'page-sub', '친구와 루틴을 바꿔 1·3·7일 동안 해 봐요.'));
+  head.append(text, linkButton('/swap-new.html', '교환 신청', 'btn btn-small'));
   main.append(head);
   if (notice) main.append(el('p', 'notice notice-mint page-notice', notice));
   main.append(errorBox);
 
   if (swaps.length === 0) {
-    main.append(emptyState('아직 교환이 없어요. 내 루틴을 친구에게 맛봐 달라고 해 보세요.',
-      linkButton('/swap-new.html', '맛봐 줄 사람 찾기')));
+    main.append(emptyState('아직 교환이 없어요.',
+      linkButton('/swap-new.html', '교환 신청')));
     return;
   }
 
@@ -104,8 +104,8 @@ function side(caption, routine, scope, days, trial, mine) {
   title.append(link);
   box.append(title);
   box.append(el('p', 'swap-scope', scope === 'TASTE'
-    ? `맛보기 · ${routine.durationDays}일 중 앞 ${days}일 (후기만)`
-    : `전체 ${routine.durationDays}일 (완주·하트 인정)`));
+    ? `체험 ${days}일 (후기만)`
+    : `전체 ${routine.durationDays}일`));
   if (trial) {
     const progress = el('p', 'swap-progress');
     progress.append(el('span', 'status-tag', trial.statusLabel),
@@ -138,21 +138,21 @@ function actionsFor(swap) {
       `시작 전인 교환을 취소할까요?\n${nickname}님과 나의 도전이 함께 취소돼요.`)];
   }
   if (swap.status === 'ENDED' && swap.myScope === 'TASTE' && swap.myTrial?.status === 'COMPLETED') {
-    // 맛보기가 마음에 들었으면 전체 도전으로 이어 가기 (design.md 12장: 맛본 뒤 전체 도전)
-    return [linkButton(`/routine.html?id=${swap.partnerRoutine.id}`, '이 루틴 전체 따라 하기', 'btn btn-small')];
+    // 체험이 마음에 들었으면 전체 도전으로 이어 가기 (design.md 12장: 체험 뒤 전체 도전)
+    return [linkButton(`/routine.html?id=${swap.partnerRoutine.id}`, '이 루틴 전체로 스위칭', 'btn btn-small')];
   }
   return [];
 }
 
 function noteFor(swap) {
   if (swap.status === 'REQUESTED' && swap.direction === 'SENT') {
-    return `${formatDate(swap.startDate)} 전까지 친구가 수락하지 않으면 만료돼요.`;
+    return `${formatDate(swap.startDate)} 전까지 수락이 없으면 만료돼요.`;
   }
   if (swap.status === 'REQUESTED' && swap.direction === 'RECEIVED') {
     return `${formatDate(addDays(swap.startDate, -1))}까지 수락할 수 있어요.`;
   }
   if (swap.status === 'ACCEPTED' && swap.startDate <= todayKst()) {
-    return '시작한 교환은 취소할 수 없어요. 그만두려면 내 도전에서 그만두기를 해 주세요.';
+    return '시작한 교환은 취소할 수 없어요. 내 도전에서 그만둘 수 있어요.';
   }
   return null;
 }

@@ -17,7 +17,8 @@ import org.springframework.stereotype.Repository;
  *
  * <p>공통 규칙
  * <ul>
- *   <li>통계는 루틴 전체(FULL) 도전만 센다. 맛보기(TASTE)는 빠진다</li>
+ *   <li>통계는 루틴 전체(FULL) 도전만 센다. 체험(TASTE)은 빠진다</li>
+ *   <li>내 루틴 하기(작성자가 자기 루틴을 한 도전, user_id = routine_owner_id)는 모든 공개 숫자에서 뺀다 (12-5)</li>
  *   <li>사람마다 그 루틴의 최근 도전 1건만 센다 → 같은 루틴을 여러 번 해서 숫자를 움직일 수 없다.
  *       같은 루틴은 한 번에 하나만 진행할 수 있어서 번호(id)가 큰 도전이 최근 도전이다</li>
  *   <li>"끝난 도전" = 완주(COMPLETED)·중도 포기(QUIT), 그리고 DB에는 진행 중(ACTIVE)이지만 마지막 일차의 날짜가 지난 도전(완주로 셈).
@@ -45,7 +46,7 @@ public class StatsRepository {
                    SUM(t.work_days) AS work_days
             FROM trials t
             WHERE t.id IN (SELECT MAX(l.id) FROM trials l
-                           WHERE l.%1$s IN (:ids) AND l.scope = 'FULL' AND %2$s
+                           WHERE l.%1$s IN (:ids) AND l.scope = 'FULL' AND l.user_id <> l.routine_owner_id AND %2$s
                            GROUP BY l.routine_id, l.user_id)
             GROUP BY t.%1$s
             """;
@@ -68,11 +69,12 @@ public class StatsRepository {
         return endedBy("routine_owner_id", ownerIds, today);
     }
 
-    /** 루틴별 진행 중인 도전 수 (시작 전 예정·맛보기 포함, 날짜가 지난 도전은 뺌) */
+    /** 루틴별 진행 중인 도전 수 (시작 전 예정·체험 포함, 날짜가 지난 도전·내 루틴 하기는 뺌) */
     public Map<Long, Integer> activeCounts(Collection<Long> routineIds, LocalDate today) {
         return countBy("""
                 SELECT routine_id AS group_id, COUNT(*) AS cnt FROM trials
                 WHERE routine_id IN (:ids) AND status = 'ACTIVE' AND end_date >= :today
+                  AND user_id <> routine_owner_id
                 GROUP BY routine_id
                 """, params(routineIds).addValue("today", today));
     }
@@ -104,7 +106,7 @@ public class StatsRepository {
                 FROM trial_days d
                 JOIN trials t ON t.id = d.trial_id
                 WHERE t.id IN (SELECT MAX(l.id) FROM trials l
-                               WHERE l.routine_id = :routineId AND l.scope = 'FULL'
+                               WHERE l.routine_id = :routineId AND l.scope = 'FULL' AND l.user_id <> l.routine_owner_id
                                  AND l.status <> 'CANCELED' AND l.start_date <= :today
                                GROUP BY l.user_id)
                   AND d.day_date <= :today
@@ -126,12 +128,13 @@ public class StatsRepository {
     /**
      * 칭호용: 사람마다 "7일 이상 루틴을 FULL로 완주하고 달성률 80% 이상"인 서로 다른 루틴 수.
      * 같은 루틴을 여러 번 완주해도 COUNT(DISTINCT routine_id)라서 1개로 센다.
-     * 자기 루틴은 따라 할 수 없으므로 저절로 남의 루틴만 센다. 하나도 없는 사람은 결과에 없다
+     * 내 루틴 하기는 빼고 남의 루틴만 센다 (혼자 만들고 혼자 채워 칭호를 얻지 못하게, 12-5). 하나도 없는 사람은 결과에 없다
      */
     public Map<Long, Integer> titleRoutineCounts(Collection<Long> userIds, LocalDate today) {
         return countBy("""
                 SELECT user_id AS group_id, COUNT(DISTINCT routine_id) AS cnt FROM trials
                 WHERE user_id IN (:ids) AND scope = 'FULL' AND duration_days >= :minDays
+                  AND user_id <> routine_owner_id
                   AND (status = 'COMPLETED' OR (status = 'ACTIVE' AND end_date < :today))
                   AND done_days * 100 >= work_days * :percent
                 GROUP BY user_id
@@ -214,7 +217,7 @@ public class StatsRepository {
                                SUM(t.work_days) AS work_days
                         FROM trials t
                         WHERE t.id IN (SELECT MAX(l.id) FROM trials l
-                                       WHERE l.scope = 'FULL' AND %s
+                                       WHERE l.scope = 'FULL' AND l.user_id <> l.routine_owner_id AND %s
                                        GROUP BY l.routine_id, l.user_id)
                         GROUP BY t.routine_id
                     ) s ON s.routine_id = r.id

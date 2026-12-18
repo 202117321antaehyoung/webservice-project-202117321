@@ -22,6 +22,7 @@ import kr.ac.jbnu.ath.webserviceproject202117321.friend.dto.FriendUserResponse;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.Routine;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.RoutineRepository;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.RoutineStatus;
+import kr.ac.jbnu.ath.webserviceproject202117321.routine.ScheduleType;
 import kr.ac.jbnu.ath.webserviceproject202117321.stats.StatsService;
 import kr.ac.jbnu.ath.webserviceproject202117321.stats.Title;
 import kr.ac.jbnu.ath.webserviceproject202117321.swap.dto.SwapListResponse;
@@ -143,6 +144,11 @@ public class SwapService {
         if (request.startDate().isBefore(firstStartDate) || request.startDate().isAfter(lastStartDate)) {
             throw new ApiException(ErrorCode.DATE_NOT_ALLOWED, "교환 시작일은 내일(" + firstStartDate + ")부터 "
                     + SwapRules.MAX_START_AFTER_DAYS + "일 후(" + lastStartDate + ")까지 고를 수 있습니다.");
+        }
+        // 둘 중 하나라도 요일 루틴이면 월요일에만 시작 (12-4). 내일 ~ 7일 후 안에 월요일이 꼭 있다
+        if (!startsOnTime(request.startDate(), mine, theirs)) {
+            throw new ApiException(ErrorCode.DATE_NOT_ALLOWED, "요일 루틴으로 하는 교환은 월요일에만 시작할 수 있습니다. (가장 가까운 월요일: "
+                    + ScheduleType.firstMondayFrom(firstStartDate) + ")");
         }
 
         // ⑤ 상태 (409): 내 루틴이 공개 중, 두 사람 사이에 진행 중인 교환 없음, 양쪽 모두 도전할 자리 있음
@@ -328,6 +334,16 @@ public class SwapService {
             throw new ApiException(ErrorCode.STATE_CONFLICT,
                     "신청 뒤에 루틴의 기간이 교환 기간(" + days + "일)보다 짧아져 수락할 수 없습니다. 거절해 주세요.");
         }
+        // 신청 뒤에 일수 루틴을 요일 루틴으로 바꿨다면 월요일이 아닌 시작일과 맞지 않는다 (12-4)
+        if (!startsOnTime(swap.getStartDate(), mine, theirs)) {
+            throw new ApiException(ErrorCode.STATE_CONFLICT, "신청 뒤에 루틴이 요일 루틴으로 바뀌어, 월요일이 아닌 시작일("
+                    + swap.getStartDate() + ")로는 수락할 수 없습니다. 거절해 주세요.");
+        }
+    }
+
+    /** 두 루틴 모두 그 날짜에 시작할 수 있는지 (요일 루틴은 월요일에만) */
+    private static boolean startsOnTime(LocalDate startDate, Routine mine, Routine theirs) {
+        return mine.getScheduleType().canStartOn(startDate) && theirs.getScheduleType().canStartOn(startDate);
     }
 
     /**

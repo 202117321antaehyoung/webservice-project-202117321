@@ -86,7 +86,7 @@ export function el(tag, className, text) {
   return node;
 }
 
-/** 칭호 이름 → 형광펜 색 (design.md 13장: 새싹 민트, 꾸준러 노랑, 루틴 장인 라벤더, 루틴 마스터 피치) */
+/** 칭호 이름 → 꼬리표 색 (design.md 13장: 새싹 민트, 꾸준러 노랑, 루틴 장인 라벤더, 루틴 마스터 피치) */
 const TITLE_COLORS = { '새싹': 'mint', '꾸준러': 'yellow', '루틴 장인': 'lavender', '루틴 마스터': 'peach' };
 
 /** 닉네임 옆에 붙는 칭호 띠. 칭호가 없으면 null */
@@ -99,7 +99,7 @@ export function titleBadge(title) {
 
 /** 로그인 사용자에게 보여 줄 메뉴 (주소, 이름) */
 const USER_LINKS = [
-  ['/', '루틴 둘러보기'],
+  ['/', '둘러보기'],
   ['/my-trials.html', '내 도전'],
   ['/my-routines.html', '내 루틴'],
   ['/friends.html', '친구'],
@@ -196,6 +196,21 @@ export function addDays(isoDate, days) {
   const [y, m, d] = isoDate.split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d + days));
   return date.toISOString().slice(0, 10);
+}
+
+/** 그날이나 그 뒤의 첫 월요일 ("2026-12-08"(화) → "2026-12-14"). 요일 루틴은 월요일에만 시작한다 */
+export function firstMondayFrom(isoDate) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=일, 1=월, …, 6=토
+  return addDays(isoDate, (8 - weekday) % 7);
+}
+
+/** 분 → 읽기 쉬운 글자: 45 → "45분", 90 → "1시간 30분", 120 → "2시간" */
+export function formatMinutes(total) {
+  if (total < 60) return `${total}분`;
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  return rest === 0 ? `${hours}시간` : `${hours}시간 ${rest}분`;
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];

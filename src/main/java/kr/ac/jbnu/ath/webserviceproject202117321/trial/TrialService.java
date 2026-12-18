@@ -15,6 +15,7 @@ import kr.ac.jbnu.ath.webserviceproject202117321.routine.Routine;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.RoutineItemRepository;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.RoutineRepository;
 import kr.ac.jbnu.ath.webserviceproject202117321.routine.RoutineStatus;
+import kr.ac.jbnu.ath.webserviceproject202117321.routine.ScheduleType;
 import kr.ac.jbnu.ath.webserviceproject202117321.stats.StatsService;
 import kr.ac.jbnu.ath.webserviceproject202117321.stats.dto.DayStatResponse;
 import kr.ac.jbnu.ath.webserviceproject202117321.trial.TrialDayRepository.DayRecord;
@@ -70,15 +71,18 @@ public class TrialService {
         userRepository.findByIdForUpdate(user.id())
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "사용자를 찾을 수 없습니다."));
 
-        // ② 대상 루틴: 없거나 삭제·비공개(남의 것)면 404, 내 루틴이면 403
+        // ② 대상 루틴: 없거나 삭제됐으면 404
         Routine routine = routineRepository.findByIdForShare(routineId)
                 .filter(r -> r.getStatus() != RoutineStatus.DELETED)
                 .orElseThrow(TrialService::routineNotFound);
         if (routine.isOwnedBy(user.id())) {
-            throw new ApiException(ErrorCode.FORBIDDEN, "내가 만든 루틴은 따라 할 수 없습니다. 다른 사람의 루틴을 골라 주세요.");
-        }
-        if (routine.getStatus() != RoutineStatus.PUBLIC) {
-            throw routineNotFound();
+            // 내 루틴 하기 (12-5): 비공개 루틴도 할 수 있다 (나만 쓰는 플래너). 관리자가 숨긴 루틴만 막는다.
+            // 이 도전은 공개 숫자(완주율·달성률·칭호 …)에 들어가지 않으므로 혼자 숫자를 올릴 수 없다 (StatsRepository)
+            if (routine.getStatus() == RoutineStatus.HIDDEN) {
+                throw new ApiException(ErrorCode.STATE_CONFLICT, "관리자가 숨긴 루틴은 시작할 수 없습니다.");
+            }
+        } else if (routine.getStatus() != RoutineStatus.PUBLIC) {
+            throw routineNotFound(); // 남의 비공개·숨김 루틴은 있다는 것도 알려 주지 않는다
         }
 
         // ③ 시작일: 오늘 ~ 7일 후
@@ -87,6 +91,12 @@ public class TrialService {
             throw new ApiException(ErrorCode.DATE_NOT_ALLOWED,
                     "시작일은 오늘(" + today + ")부터 " + TrialRules.MAX_START_AFTER_DAYS + "일 후(" + lastStartDate
                             + ")까지 고를 수 있습니다.");
+        }
+        //    요일 루틴은 월요일에만 시작 (월~일에 맞춰 적은 할 일이 실제 요일과 맞도록, 12-4).
+        //    오늘 ~ 7일 후는 8일이라 그 안에 월요일이 꼭 있다
+        if (!routine.getScheduleType().canStartOn(startDate)) {
+            throw new ApiException(ErrorCode.DATE_NOT_ALLOWED, "요일 루틴은 월요일에만 시작할 수 있습니다. (가장 가까운 월요일: "
+                    + ScheduleType.firstMondayFrom(today) + ")");
         }
 
         // ④ 날짜가 지나 사실상 끝난 내 도전을 먼저 완주로 저장한다 → 그 자리는 개수에서 빠지고 같은 루틴도 다시 시작할 수 있다
@@ -288,7 +298,8 @@ public class TrialService {
 
     /**
      * 상세 응답: 일차별 체크리스트 + 오늘 일차의 전체 달성률(진행 중이고 할 일이 있는 날만) + 후기 상태.
-     * 오늘 일차 전체 달성률은 이 루틴의 오늘 일차를 맞은 사람들(나 포함) 중 완료한 사람의 비율이다
+     * 오늘 일차 전체 달성률은 이 루틴의 오늘 일차를 맞은 사람들(나 포함) 중 완료한 사람의 비율이다.
+     * 내 루틴 하기는 공개 숫자에서 빠지므로, 그 도전에는 "따라 하는 다른 사람들"의 비율이 나간다 (12-5)
      */
     private TrialDetailResponse detailOf(Trial trial, LocalDate today) {
         List<DayRecord> records = trialDayRepository.findAll(trial.getId());

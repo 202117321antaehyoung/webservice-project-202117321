@@ -1,4 +1,4 @@
-# CLAUDE.md — 루틴 스왑 (웹서비스설계 Term Project)
+# CLAUDE.md — 스위칭 (웹서비스설계 Term Project, 저장소 `routine-swap`)
 
 이 저장소에서 작업하는 Claude(Claude Code 포함)를 위한 안내.
 사용자: 안태형(202117321), 개인 과제, **마감 2026-12-18(금) 23:59**.
@@ -49,4 +49,4 @@
 - 비율 계산(완료 기준 70%, 올림)은 정수로 한다: `(전체 * 7 + 9) / 10`
 - 통합 테스트는 `ApiTestSupport`를 상속하고, `@DisplayName`은 "검증 상황: 준비 → 동작 → 예상 결과" 형식 (보고서 04장 재료)
 - 화면은 `src/main/resources/static`의 HTML+JS. API는 상대경로 `/api/...`, 사용자 입력은 `textContent`로만 넣는다
-- 화면 콘셉트는 스터디 플래너 (design.md 13장, `static/js/planner.js` 재사용)
+- 화면 콘셉트는 스위칭: 켜진 스위치(검정 + 라임)가 상징, 무늬 없는 따뜻한 흰 바탕·Pretendard, 문구는 짧게. 남의 루틴 시작은 화면에서 "스위칭" (design.md 12-7·13장, `static/js/planner.js` 재사용)

@@ -34,8 +34,8 @@ function render(requests, friends, notice) {
   const head = el('div', 'page-head');
   const text = el('div');
   text.append(el('h1', 'page-title', '친구'),
-    el('p', 'page-sub', '친구끼리는 서로의 루틴을 며칠 맛봐 주는 교환을 할 수 있어요.'));
-  head.append(text, linkButton('/swaps.html', '내 교환 보기', 'btn btn-small btn-secondary'));
+    el('p', 'page-sub', '친구와 루틴을 바꿔 며칠씩 체험할 수 있어요.'));
+  head.append(text, linkButton('/swaps.html', '내 교환', 'btn btn-small btn-secondary'));
   main.append(head);
   if (notice) main.append(el('p', 'notice notice-mint page-notice', notice));
   main.append(errorBox, requestForm());
@@ -48,7 +48,7 @@ function render(requests, friends, notice) {
   }
   main.append(friends.length > 0
     ? listSection(`친구 ${friends.length}`, friends.map(friendRow))
-    : listSection('친구', [], emptyState('아직 친구가 없어요. 닉네임으로 친구 요청을 보내 보세요.')));
+    : listSection('친구', [], emptyState('아직 친구가 없어요.')));
 }
 
 /** 닉네임으로 친구 요청 */
@@ -56,14 +56,14 @@ function requestForm() {
   const form = el('form', 'form friend-form');
   form.noValidate = true;
   const field = el('div', 'field');
-  const label = el('label', null, '친구 요청 보내기');
+  const label = el('label', null, '친구 추가');
   label.htmlFor = 'friend-nickname';
   const input = el('input');
   input.id = 'friend-nickname';
   input.name = 'nickname';
   input.autocomplete = 'off';
   input.maxLength = 12;
-  input.placeholder = '닉네임 (대소문자 구분 없음)';
+  input.placeholder = '닉네임';
   field.append(label, input);
   const submit = el('button', 'btn', '요청 보내기');
   submit.type = 'submit';
@@ -76,7 +76,7 @@ function requestForm() {
       const sent = await withPending(submit, '보내는 중…', () => api('/api/friends/requests', {
         method: 'POST', body: { nickname: input.value.trim() },
       }));
-      await load(`${sent.user.nickname}님에게 친구 요청을 보냈어요. 상대가 수락하면 친구 목록에 보여요.`);
+      await load(`${sent.user.nickname}님에게 친구 요청을 보냈어요.`);
     } catch (error) {
       fail(error);
     }
@@ -111,7 +111,7 @@ function row(relation, description, buttons) {
 }
 
 function receivedRow(relation) {
-  return row(relation, `${formatDate(relation.requestedAt)}에 요청을 보냈어요`, [
+  return row(relation, `${formatDate(relation.requestedAt)} 요청`, [
     actionButton('수락', 'btn btn-small', `/api/friends/requests/${relation.id}/accept`, 'POST',
       `${relation.user.nickname}님과 친구가 됐어요.`),
     actionButton('거절', 'btn btn-small btn-secondary', `/api/friends/requests/${relation.id}/reject`, 'POST',
@@ -120,7 +120,7 @@ function receivedRow(relation) {
 }
 
 function sentRow(relation) {
-  return row(relation, `${formatDate(relation.requestedAt)}에 보냄 · 상대가 수락하기를 기다리는 중`, [
+  return row(relation, `${formatDate(relation.requestedAt)} 보냄 · 수락 대기 중`, [
     actionButton('요청 취소', 'btn btn-small btn-secondary', `/api/friends/requests/${relation.id}/cancel`, 'POST',
       '친구 요청을 취소했어요.'),
   ]);
@@ -131,7 +131,7 @@ function friendRow(relation) {
     linkButton(`/swap-new.html?friendId=${relation.user.id}`, '교환 신청', 'btn btn-small'),
     actionButton('친구 끊기', 'btn btn-small btn-quiet', `/api/friends/${relation.id}`, 'DELETE',
       `${relation.user.nickname}님과 친구를 끊었어요.`,
-      `${relation.user.nickname}님과 친구를 끊을까요?\n이미 수락된 교환은 그대로 진행되고, 새 교환은 신청할 수 없어요.`),
+      `${relation.user.nickname}님과 친구를 끊을까요?\n진행 중인 교환은 그대로 이어져요.`),
   ]);
 }
 

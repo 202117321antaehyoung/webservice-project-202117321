@@ -3,12 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>루틴 스왑</title>
-  <meta name="description" content="공부·운동·생활 습관 루틴을 골라 따라 하고, 끝까지 해낸 사람만 하트를 주는 루틴 공유 서비스">
+  <title>스위칭</title>
+  <meta name="description" content="스위칭 — 남의 루틴으로 살아 보고, 내 루틴을 키워요. 잘 해낸 사람의 하루로 며칠 스위칭해 보고, 좋았던 건 내 루틴에 담는 플래너">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Nanum+Pen+Script&display=swap">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/app.css">
   <script type="module" src="/js/home.js"></script>
 </head>
@@ -16,7 +15,7 @@
   <a class="skip-link" href="#main">본문으로 건너뛰기</a>
 
   <header class="topbar">
-    <a class="brand" href="/">루틴 스왑</a>
+    <a class="brand" href="/">스위칭</a>
     <nav class="nav" id="nav" aria-label="메뉴"></nav>
   </header>
 
@@ -24,28 +23,48 @@
     <!-- 로그인하지 않은 사람: 서비스 소개 / 로그인한 사람: 내 도전 바로 가기 (home.js가 채움) -->
     <section class="intro" id="intro" hidden>
       <div>
-        <h1 class="display">남이 해낸 루틴,<br>나도 해 보기</h1>
+        <p class="eyebrow">SWITCHING · 남의 하루로 스위칭</p>
+        <!-- 큰 제목·소개 문구 (12/9 사용자 결정, design.md 12-5) -->
+        <h1 class="display">남의 루틴으로 살아 보고,<br>내 루틴을 키워요</h1>
         <p class="lead">
-          공부·운동·생활 습관 루틴을 골라 그대로 따라 해 보세요.
-          하루 할 일의 70%를 체크하면 그날 완료, 마지막 일차까지 가면 완주예요.
-          하트는 끝까지 해낸 사람만 줄 수 있어요.
+          잘 해낸 사람들의 공부·운동·생활 루틴을 따라 해 보세요.
+          좋았던 건 내 루틴에 담고, 내 루틴은 친구와 바꿔 체험하며 서로 다듬어 가요.
         </p>
         <div class="hero-actions">
-          <a class="btn" href="/signup.html">회원가입하고 시작하기</a>
-          <a class="btn btn-secondary" href="/login.html">로그인</a>
+          <a class="btn btn-switch" href="/signup.html">스위칭 시작하기</a>
+          <a class="btn btn-ghost" href="/login.html">로그인</a>
         </div>
       </div>
-      <div id="intro-planner" aria-hidden="true"></div>
+      <!-- 스위치를 누르면 "내 하루" ↔ "잘 해낸 사람의 하루"가 바뀐다 (home.js, design.md 12-7) -->
+      <div class="switch-demo" id="intro-planner"></div>
     </section>
+    <!-- 이렇게 써요: 고르기 → 스위칭 → 내 것으로 (로그인 전에만 보임) -->
+    <ol class="how-steps" id="how" hidden aria-label="이렇게 써요">
+      <li class="how-step">
+        <span class="how-step-no">01 고르기</span>
+        <h3>잘 해낸 사람의 루틴을 골라요</h3>
+        <p>공부·운동·생활 루틴을 완주율·달성률로 골라요.</p>
+      </li>
+      <li class="how-step">
+        <span class="how-step-no">02 스위칭</span>
+        <h3>며칠 동안 그 사람처럼 살아요</h3>
+        <p>매일 할 일을 체크하고, 70%를 하면 그날 완료예요.</p>
+      </li>
+      <li class="how-step">
+        <span class="how-step-no">03 내 것으로</span>
+        <h3>좋았던 건 내 루틴에 담아요</h3>
+        <p>친구와 서로의 루틴을 바꿔 체험할 수도 있어요.</p>
+      </li>
+    </ol>
     <div class="welcome-strip" id="welcome" hidden></div>
 
     <section class="section" aria-labelledby="list-title">
       <div class="page-head">
         <h2 class="page-title" id="list-title">루틴 둘러보기</h2>
         <div class="tabs" role="group" aria-label="정렬">
-          <button class="tab" type="button" data-sort="weekly">이번 주 인기</button>
+          <button class="tab" type="button" data-sort="weekly">주간 인기</button>
           <button class="tab" type="button" data-sort="total">누적 인기</button>
-          <button class="tab" type="button" data-sort="new">새 루틴</button>
+          <button class="tab" type="button" data-sort="new">최신</button>
         </div>
       </div>
 

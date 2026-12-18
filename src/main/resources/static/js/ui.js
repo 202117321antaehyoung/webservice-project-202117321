@@ -1,7 +1,7 @@
 // 여러 화면이 함께 쓰는 루틴·사람·통계 표시 도구
 // 숫자는 모두 서버가 계산해서 보낸 값을 그대로 쓴다 (화면에서 다시 계산하지 않음 → 규칙이 서버 한 곳에만 있음)
 
-import { el, titleBadge } from './api.js';
+import { el, formatMinutes, titleBadge } from './api.js';
 
 /** 분야 (서버 Category와 같은 값) */
 export const CATEGORIES = [
@@ -42,15 +42,34 @@ export function ratesText(stats) {
   if (stats.completionRate != null) {
     return `완주율 ${stats.completionRate}% · 달성률 ${stats.achievementRate}%`;
   }
-  if (stats.endedCount === 0) return '아직 끝난 도전이 없어요';
-  return `끝난 도전 ${stats.endedCount}건 (5건부터 %로 보여요)`;
+  if (stats.endedCount === 0) return '끝난 도전 없음';
+  return `끝난 도전 ${stats.endedCount}건`;
 }
 
-/** 일차별 달성률 한 줄: "71% (7명 중 5명)", 5명 미만이면 "4명 중 3명" */
+/** 기간: 요일 루틴은 "8주", 일수 루틴은 "30일" */
+export function periodText(routine) {
+  return routine.scheduleType === 'WEEK' ? `${routine.durationDays / 7}주` : `${routine.durationDays}일`;
+}
+
+/**
+ * 하루 시간: 할 일 있는 날마다 적어 둔 걸리는 시간을 더해 평균 낸 값(올림)이라 "약"을 붙인다 → "하루 약 1시간 30분".
+ * 걸리는 시간은 선택이라 하나도 안 적은 루틴은 하루 시간이 없다(null) → 빈 글자 (12-5)
+ */
+export function dailyText(routine) {
+  return routine.dailyMinutes == null ? '' : `하루 약 ${formatMinutes(routine.dailyMinutes)}`;
+}
+
+/** 도전 종류 한 줄: "교환 · 체험 3일" / "교환 · 전체" / "내 루틴 하기"(작성자가 자기 루틴을 함, 12-5) / "따라 하기" */
+export function modeText(trial) {
+  if (trial.mode === 'SWAP') return `교환 · ${trial.scope === 'TASTE' ? `체험 ${trial.durationDays}일` : '전체'}`;
+  return trial.ownRoutine ? '내 루틴 하기' : '스위칭';
+}
+
+/** 일차별 달성률 한 줄: "71% (5/7명)", 5명 미만이면 "3/4명" */
 export function dayStatText(stat) {
-  if (!stat || stat.reached === 0) return '아직 이 일차를 맞은 사람이 없어요';
-  if (stat.rate != null) return `${stat.rate}% (${stat.reached}명 중 ${stat.done}명)`;
-  return `${stat.reached}명 중 ${stat.done}명 (5명부터 %로 보여요)`;
+  if (!stat || stat.reached === 0) return '아직 기록 없음';
+  if (stat.rate != null) return `${stat.rate}% (${stat.done}/${stat.reached}명)`;
+  return `${stat.done}/${stat.reached}명`;
 }
 
 /** 검증된 루틴 표시 */
@@ -69,37 +88,44 @@ export function routineCard(routine, { showOwner = true, showStatus = false } = 
   const card = el('article', 'routine-card');
   const stats = routine.stats;
 
-  const meta = el('p', 'card-meta');
-  meta.append(el('span', 'category-tag', routine.categoryLabel),
-    el('span', null, `${routine.durationDays}일`), el('span', null, `하루 ${routine.dailyMinutes}분`));
-  if (showStatus && routine.status !== 'PUBLIC') {
-    meta.append(el('span', 'status-tag', STATUS_LABELS[routine.status] ?? routine.status));
+  // 누구의 루틴인지 맨 위에: "다른 사람의 하루로 스위칭"하는 서비스라 사람이 먼저 보이게 (12-7)
+  if (showOwner && routine.owner) {
+    const owner = el('p', 'card-person');
+    owner.append(avatar(routine.owner), personLine(routine.owner));
+    card.append(owner);
   }
-  card.append(meta);
 
-  // 제목 전체가 상세 화면 링크 (검증된 루틴이면 민트 형광펜)
+  // 제목 전체가 상세 화면 링크
   const heading = el('h3', 'card-title');
   const link = el('a', stats.verified ? 'is-verified' : null, routine.title);
   link.href = `/routine.html?id=${routine.id}`;
   heading.append(link);
   card.append(heading);
-  if (stats.verified) card.append(verifiedBadge());
 
-  card.append(el('p', 'card-goal', routine.goal));
+  const meta = el('p', 'card-meta');
+  meta.append(el('span', 'category-tag', routine.categoryLabel), el('span', null, periodText(routine)));
+  if (routine.dailyMinutes != null) meta.append(el('span', null, dailyText(routine)));
+  if (showStatus && routine.status !== 'PUBLIC') {
+    meta.append(el('span', 'status-tag', STATUS_LABELS[routine.status] ?? routine.status));
+  }
+  card.append(meta);
+  if (stats.verified) card.append(verifiedBadge());
 
   const numbers = el('p', 'card-numbers');
   numbers.append(el('span', 'heart-count', `♥ ${routine.heartCount}`));
   if (stats.weeklyHeartCount > 0) numbers.append(el('span', null, `이번 주 +${stats.weeklyHeartCount}`));
-  numbers.append(el('span', null, `진행 중 ${stats.activeCount}명`));
+  numbers.append(el('span', null, `스위칭 중 ${stats.activeCount}명`)); // 지금 이 루틴으로 사는 사람 수
   card.append(numbers);
   card.append(el('p', 'card-rates', ratesText(stats)));
-
-  if (showOwner && routine.owner) {
-    const owner = el('p', 'card-owner');
-    owner.append(personLine(routine.owner));
-    card.append(owner);
-  }
   return card;
+}
+
+/** 사람 동그라미: 닉네임 첫 글자. 사람마다 색이 다르게 번호로 4색 중 하나를 고른다 (12-7) */
+export function avatar(person) {
+  const circle = el('span', 'avatar', [...person.nickname][0] ?? '?');
+  circle.dataset.color = String(person.id % 4);
+  circle.setAttribute('aria-hidden', 'true'); // 이름은 옆에 글자로 있으므로 화면 읽기에서는 뺀다
+  return circle;
 }
 
 /** 빈 목록 안내 */
@@ -121,6 +147,6 @@ export function linkButton(href, text, className = 'btn') {
 export function showPageMessage(container, title, message) {
   container.replaceChildren();
   const box = el('section', 'page-message');
-  box.append(el('h1', 'page-title', title), el('p', null, message), linkButton('/', '루틴 둘러보기로', 'btn btn-secondary'));
+  box.append(el('h1', 'page-title', title), el('p', null, message), linkButton('/', '둘러보기로', 'btn btn-secondary'));
   container.append(box);
 }

@@ -15,6 +15,6 @@ public enum SwapStatus {
     CANCELED,
     /** 답을 받지 못한 채 시작일이 됨 */
     EXPIRED,
-    /** 두 도전이 모두 끝남 (완주·맛보기 완료·중도 포기) */
+    /** 두 도전이 모두 끝남 (완주·체험 완료·중도 포기) */
     ENDED
 }

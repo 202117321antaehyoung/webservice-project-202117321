@@ -18,7 +18,7 @@ import kr.ac.jbnu.ath.webserviceproject202117321.trial.TrialStatus;
  * @param partner        상대 (닉네임·칭호)
  * @param myRoutine      내가 내놓은 루틴 (상대가 해 본다)
  * @param partnerRoutine 상대가 내놓은 루틴 (내가 해 본다)
- * @param myScope        내가 상대 루틴을 하는 범위: 교환 기간이 그 루틴 기간과 같으면 FULL, 짧으면 TASTE(맛보기)
+ * @param myScope        내가 상대 루틴을 하는 범위: 교환 기간이 그 루틴 기간과 같으면 FULL, 짧으면 TASTE(체험)
  * @param partnerScope   상대가 내 루틴을 하는 범위
  * @param myTrial        내 도전 (수락 전에는 null)
  * @param partnerTrial   상대 도전. 번호와 체크 내용 없이 상태·달성률만 (수락 전에는 null)

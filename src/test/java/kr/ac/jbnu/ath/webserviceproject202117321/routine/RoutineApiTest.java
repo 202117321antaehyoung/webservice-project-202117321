@@ -1,11 +1,14 @@
 package kr.ac.jbnu.ath.webserviceproject202117321.routine;
 
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.day;
+import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.dayOf;
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.everyday;
+import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.item;
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.restDay;
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.routine;
+import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.routineOf;
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.simple;
-import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.timedDay;
+import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.weekRoutine;
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.with;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -62,27 +65,31 @@ class RoutineApiTest extends ApiTestSupport {
     // ───────────── 등록·상세 ─────────────
 
     @Test
-    @DisplayName("정상: 쉬는 날·시각이 있는 3일 루틴 등록 → 201, 상세에서 일차별 할 일·쉬는 날·시각이 그대로 보이고 할 일 3줄 저장")
+    @DisplayName("정상: 쉬는 날·걸리는 시간이 있는 3일 루틴 등록 → 201, 상세에서 일차별 할 일·쉬는 날·시간이 그대로 보이고, "
+            + "하루 시간은 할 일 있는 날 합(50분·125분)의 평균 올림 88분, 할 일 3줄 저장")
     void createAndReadDetail() throws Exception {
-        Map<String, Object> body = routine("토익 3일 맛보기", "STUDY", 60, List.of(
-                Map.of("rest", false, "items", List.of(
-                        Map.of("startTime", "07:30", "content", "단어 50개"),
-                        Map.of("content", "듣기 1회"))),
+        Map<String, Object> body = routineOf("토익 3일 체험", "STUDY", List.of(
+                dayOf(item("단어 50개", 30), item("듣기 1회", 20)),
                 restDay(),
-                day("모의고사 1회")));
+                dayOf(item("모의고사 1회", 125))));
 
         ResultActions created = mockMvc.perform(post("/api/routines")
                         .header(AUTHORIZATION, bearer(tae))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(toJson(body)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.title").value("토익 3일 맛보기"))
+                .andExpect(jsonPath("$.title").value("토익 3일 체험"))
+                .andExpect(jsonPath("$.goal").doesNotExist())
                 .andExpect(jsonPath("$.category").value("STUDY"))
                 .andExpect(jsonPath("$.categoryLabel").value("공부"))
+                .andExpect(jsonPath("$.scheduleType").value("DAYS"))
                 .andExpect(jsonPath("$.durationDays").value(3))
+                .andExpect(jsonPath("$.cycleDays").value(3))
                 .andExpect(jsonPath("$.restDays").value(1))
+                .andExpect(jsonPath("$.dailyMinutes").value(88))
                 .andExpect(jsonPath("$.status").value("PUBLIC"))
                 .andExpect(jsonPath("$.mine").value(true))
+                .andExpect(jsonPath("$.hasTrials").value(false))
                 .andExpect(jsonPath("$.owner.nickname").value("태형"))
                 .andExpect(jsonPath("$.owner.email").doesNotExist());
         long id = ((Number) JsonPath.read(body(created), "$.id")).longValue();
@@ -94,15 +101,63 @@ class RoutineApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.days", hasSize(3)))
                 .andExpect(jsonPath("$.days[0].dayNo").value(1))
                 .andExpect(jsonPath("$.days[0].rest").value(false))
-                .andExpect(jsonPath("$.days[0].items[0].startTime").value("07:30"))
                 .andExpect(jsonPath("$.days[0].items[0].content").value("단어 50개"))
-                .andExpect(jsonPath("$.days[0].items[1].startTime").doesNotExist())
+                .andExpect(jsonPath("$.days[0].items[0].minutes").value(30))
+                .andExpect(jsonPath("$.days[0].items[1].minutes").value(20))
+                .andExpect(jsonPath("$.days[0].items[0].startTime").doesNotExist())
                 .andExpect(jsonPath("$.days[1].rest").value(true))
                 .andExpect(jsonPath("$.days[1].items", hasSize(0)))
                 .andExpect(jsonPath("$.days[2].items[0].content").value("모의고사 1회"))
                 .andExpect(jsonPath("$.createdAt").value("2026-12-07T09:00:00"));
 
         assertThat(itemCount(id)).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("정상(걸리는 시간 선택): 시간을 안 적은 할 일 → 201, minutes null / 일부만 적으면 적은 시간만 더해 평균(10분 ÷ 2일 → 5분) "
+            + "/ 하나도 안 적으면 하루 시간 null → 목록의 하루 시간 거르기에서 빠지고 다른 거르기에는 나옴")
+    void minutesAreOptional() throws Exception {
+        // 1일차: 시간 있는 할 일 + 시간 없는 할 일, 2일차: 시간 없는 할 일만
+        long partly = createRoutine(tae, routineOf("물 마시고 스트레칭", "LIFESTYLE", List.of(
+                dayOf(item("스트레칭", 10), item("물 2L 마시기", null)),
+                dayOf(item("물 2L 마시기", null)))));
+        mockMvc.perform(get("/api/routines/{id}", partly))
+                .andExpect(jsonPath("$.dailyMinutes").value(5))
+                .andExpect(jsonPath("$.days[0].items[0].minutes").value(10))
+                .andExpect(jsonPath("$.days[0].items[1].minutes").doesNotExist())
+                .andExpect(jsonPath("$.days[1].items[0].content").value("물 2L 마시기"));
+
+        long untimed = createRoutine(tae, routineOf("감사 일기", "MIND", List.of(
+                dayOf(item("감사 일기 3줄", null)),
+                dayOf(item("감사 일기 3줄", null)))));
+        mockMvc.perform(get("/api/routines/{id}", untimed))
+                .andExpect(jsonPath("$.dailyMinutes").doesNotExist());
+        mockMvc.perform(get("/api/routines").param("sort", "new"))
+                .andExpect(jsonPath("$.items[0].title").value("감사 일기"))
+                .andExpect(jsonPath("$.items[0].dailyMinutes").doesNotExist());
+
+        listTitles("maxMinutes", "60").andExpect(jsonPath("$.items[*].title")
+                .value(org.hamcrest.Matchers.contains("물 마시고 스트레칭")));
+        listTitles("category", "MIND").andExpect(jsonPath("$.items[*].title")
+                .value(org.hamcrest.Matchers.contains("감사 일기")));
+    }
+
+    @Test
+    @DisplayName("정상: 요일 루틴(2주, 월~토 할 일·일요일 쉼) 등록 → 201, 마지막 일차(일요일)가 쉬는 날이어도 저장, 기간 방식 WEEK·사이클 7일")
+    void createWeekRoutineEndingWithRest() throws Exception {
+        long id = createRoutine(tae, weekRoutine("주 6일 홈트", "WORKOUT", 2));
+
+        mockMvc.perform(get("/api/routines/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scheduleType").value("WEEK"))
+                .andExpect(jsonPath("$.durationDays").value(14))
+                .andExpect(jsonPath("$.cycleDays").value(7))
+                .andExpect(jsonPath("$.restDays").value(2))
+                .andExpect(jsonPath("$.days[13].rest").value(true))
+                .andExpect(jsonPath("$.dailyMinutes").value(10));
+        mockMvc.perform(get("/api/routines"))
+                .andExpect(jsonPath("$.items[0].scheduleType").value("WEEK"));
+        assertThat(itemCount(id)).isEqualTo(12);
     }
 
     @Test
@@ -149,13 +204,19 @@ class RoutineApiTest extends ApiTestSupport {
         java.util.Arrays.fill(items16, "할 일");
         sixteen.set(1, day(items16));
 
+        Map<String, Object> week = weekRoutine("요일 루틴", "WORKOUT", 2);
+
         return Stream.of(
                 arguments("기간 366일", with(simple("긴 루틴", 3), "durationDays", 366), "기간은 1~365일"),
                 arguments("기간 3일인데 2일치만 보냄", with(ok, "days", everyday(2)), "일차 수(2개)가 기간(3일)과 같아야"),
                 arguments("1일차를 쉬는 날로", with(ok, "days", List.of(restDay(), day("a"), day("b"))),
-                        "1일차와 마지막 일차는 쉬는 날로"),
-                arguments("마지막 일차를 쉬는 날로", with(ok, "days", List.of(day("a"), day("b"), restDay())),
-                        "1일차와 마지막 일차는 쉬는 날로"),
+                        "1일차는 쉬는 날로 정할 수 없습니다"),
+                arguments("기간 방식 없음", with(ok, "scheduleType", null), "일수로 정할지 요일로 정할지"),
+                arguments("사이클 32일", with(simple("긴 루틴", 40), "cycleDays", 32), "사이클은 1~31일"),
+                arguments("사이클(4일)이 기간(3일)보다 김", with(ok, "cycleDays", 4), "사이클(4일)은 기간(3일)보다 길 수 없습니다"),
+                arguments("요일 루틴인데 기간 10일(7의 배수 아님)",
+                        with(with(simple("열흘", 10), "scheduleType", "WEEK"), "cycleDays", 7), "요일 루틴은 기간을 주 단위"),
+                arguments("요일 루틴인데 사이클 5일", with(week, "cycleDays", 5), "요일 루틴은 기간을 주 단위"),
                 arguments("쉬는 날이 아닌데 할 일 0개",
                         with(ok, "days", List.of(day("a"), Map.of("rest", false, "items", List.of()), day("b"))),
                         "2일차: 할 일을 1개 이상"),
@@ -166,10 +227,15 @@ class RoutineApiTest extends ApiTestSupport {
                 arguments("하루 할 일 16개", with(ok, "days", sixteen), "2일차: 할 일은 하루 15개까지"),
                 arguments("할 일 내용 61자", with(ok, "days", List.of(day("가".repeat(61)), day("a"), day("b"))),
                         "1일차 1번째 할 일: 내용을 1~60자"),
-                arguments("시각 25:00", with(ok, "days", List.of(timedDay("25:00", "a"), day("a"), day("b"))),
-                        "1일차 1번째 할 일: 시각은 07:30처럼"),
-                arguments("제목 빈칸", with(ok, "title", "  "), "제목을 입력"),
-                arguments("하루 예상 시간 4분", with(ok, "dailyMinutes", 4), "하루 예상 시간은 5분~1440분"),
+                // 걸리는 시간은 선택이라 비워 두면 저장된다 (12-5). 적었다면 1~600분
+                arguments("걸리는 시간 0분", with(ok, "days", List.of(dayOf(item("a", 0)), day("b"), day("c"))),
+                        "1일차 1번째 할 일: 걸리는 시간은 1~600분으로 적어 주세요. (모르면 비워 둬도 돼요)"),
+                arguments("걸리는 시간 601분", with(ok, "days", List.of(day("a"), day("b"), dayOf(item("c", 601)))),
+                        "3일차 1번째 할 일: 걸리는 시간은 1~600분으로"),
+                arguments("하루 할 일 시간 합 1441분",
+                        with(ok, "days", List.of(day("a"), dayOf(item("b", 600), item("c", 600), item("d", 241)), day("e"))),
+                        "2일차: 할 일 시간을 모두 더하면 1441분이라 하루(1440분)를 넘습니다"),
+                arguments("이름 빈칸", with(ok, "title", "  "), "루틴 이름을 적어"),
                 arguments("분야 없음", with(ok, "category", null), "분야를 골라")
         );
     }

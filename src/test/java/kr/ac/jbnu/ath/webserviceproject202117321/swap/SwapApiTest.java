@@ -1,6 +1,8 @@
 package kr.ac.jbnu.ath.webserviceproject202117321.swap;
 
 import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.simple;
+import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.weekRoutine;
+import static kr.ac.jbnu.ath.webserviceproject202117321.support.RoutineFixtures.with;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
@@ -47,7 +49,7 @@ class SwapApiTest extends SwapTestSupport {
     // ───────────── 정상 처리 ─────────────
 
     @Test
-    @DisplayName("정상: 30일 루틴과 7일 루틴(같은 분야)으로 3일 교환 신청 → 수락 → 각자 상대 루틴의 1~3일차로 맛보기 도전 2건, 상대 도전은 상태만 보임")
+    @DisplayName("정상: 30일 루틴과 7일 루틴(같은 분야)으로 3일 교환 신청 → 수락 → 각자 상대 루틴의 1~3일차로 체험 도전 2건, 상대 도전은 상태만 보임")
     void requestAndAcceptTaste() throws Exception {
         long taeRoutine = createRoutine(tae, simple("토익 30일", 30));
         long minaRoutine = createRoutine(mina, simple("단어 7일", 7));
@@ -139,7 +141,7 @@ class SwapApiTest extends SwapTestSupport {
     }
 
     @Test
-    @DisplayName("정상: 7일 루틴끼리 3일 맛보기 → 태형은 2일차에 그만두기(중도 포기), 민아는 계속 → 3일차가 지나면 민아 맛보기 완료·교환 끝남 → 맛보기 후기는 하트 없이만")
+    @DisplayName("정상: 7일 루틴끼리 3일 체험 → 태형은 2일차에 그만두기(중도 포기), 민아는 계속 → 3일차가 지나면 민아 체험 완료·교환 끝남 → 체험 후기는 하트 없이만")
     void tasteSwapWithQuit() throws Exception {
         long taeRoutine = createRoutine(tae, simple("태형 7일", 7));
         long minaRoutine = createRoutine(mina, simple("민아 7일", 7));
@@ -163,10 +165,10 @@ class SwapApiTest extends SwapTestSupport {
         relogin();
 
         mySwaps(mina).andExpect(jsonPath("$.items[0].status").value("ENDED"))
-                .andExpect(jsonPath("$.items[0].myTrial.statusLabel").value("맛보기 완료"))
+                .andExpect(jsonPath("$.items[0].myTrial.statusLabel").value("체험 완료"))
                 .andExpect(jsonPath("$.items[0].myTrial.achievementRate").value(66));
-        reviewRequest(mina, minaTrial, true, "맛보기 좋았어요").andExpect(status().isConflict());
-        reviewRequest(mina, minaTrial, false, "맛보기 좋았어요").andExpect(status().isCreated())
+        reviewRequest(mina, minaTrial, true, "체험 좋았어요").andExpect(status().isConflict());
+        reviewRequest(mina, minaTrial, false, "체험 좋았어요").andExpect(status().isCreated())
                 .andExpect(jsonPath("$.hearted").value(false));
     }
 
@@ -388,6 +390,35 @@ class SwapApiTest extends SwapTestSupport {
                 .andExpect(jsonPath("$.message").value(containsString("태형님의 루틴이 비공개가 되거나 삭제되어")));
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM trials WHERE swap_id IN (?, ?)", Integer.class,
                 second, third)).isZero();
+    }
+
+    @Test
+    @DisplayName("입력·상태 오류: 요일 루틴으로 화요일(12/8) 시작 교환 신청 → 400 DATE_NOT_ALLOWED와 가장 가까운 월요일(12/14) 안내, 교환 0건 "
+            + "/ 월요일 시작은 201 / 일수 루틴끼리 화요일 시작으로 신청한 뒤 받은 사람이 요일 루틴으로 바꿈 → 수락 409, 교환 도전 0건")
+    void weekRoutineSwapStartsOnMonday() throws Exception {
+        long taeWeek = createRoutine(tae, weekRoutine("태형 주 6일", "WORKOUT", 1));
+        long minaDays = createRoutine(mina, workout("민아 7일", 7));
+
+        swapRequest(tae, minaId, taeWeek, minaDays, 3, today().plusDays(1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("DATE_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.message").value(
+                        "요일 루틴으로 하는 교환은 월요일에만 시작할 수 있습니다. (가장 가까운 월요일: 2026-12-14)"));
+        assertThat(count("swaps")).isZero();
+        long monday = requestSwap(tae, minaId, taeWeek, minaDays, 3, today().plusDays(7));
+        swapAction(tae, monday, "cancel").andExpect(status().isOk());
+
+        // 일수 루틴끼리 화요일 시작 → 신청 뒤 민아가 자기 루틴을 요일 루틴(7일)으로 바꿈 (도전 기록이 없어서 고칠 수 있음)
+        long taeDays = createRoutine(tae, workout("태형 7일", 7));
+        long tuesday = requestSwap(tae, minaId, taeDays, minaDays, 3, today().plusDays(1));
+        mockMvc.perform(put("/api/routines/{id}", minaDays).header(AUTHORIZATION, bearer(mina))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(with(workout("민아 7일", 7), "scheduleType", "WEEK"))))
+                .andExpect(status().isOk());
+        swapAction(mina, tuesday, "accept").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(containsString("요일 루틴으로 바뀌어, 월요일이 아닌 시작일(2026-12-08)")));
+        assertThat(swapStatusInDb(tuesday)).isEqualTo("REQUESTED");
+        assertThat(count("trials")).isZero();
     }
 
     @Test
