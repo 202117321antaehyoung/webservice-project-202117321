@@ -14,7 +14,7 @@
 
 **배포 주소: http://s.jedutools.io:51053** (JCloud, 12/7 첫 배포. 주소가 HTTP라서 다른 곳에서 쓰는 비밀번호는 쓰지 마세요)
 
-**현재 상태: 개발 중 (M1~M4 완료: 회원가입·로그인, JCloud 배포, 루틴·따라 하기·후기·하트·통계·칭호, 친구·교환과 화면. 12/8 작성 화면 개편·내 루틴 하기·여러 날 함께 적기 → 다음은 서버 재배포와 M5 랜덤 교환·관리)** · 진행 상황은 [docs/progress.md](docs/progress.md)
+**현재 상태: 제출 (2026-12-18)** — 회원가입·로그인, 루틴·스위칭(따라 하기)·후기·하트·통계·칭호, 친구·교환과 화면(작성 화면 개편, 여러 날 함께 고르기, 내 루틴 하기, 스위칭 디자인)을 JCloud에 배포했다. 계획에 있던 랜덤 교환, 관리자의 루틴 숨김 API, 매일 정리 작업은 구현하지 않았다. 보고서는 [docs/report.pdf](docs/report.pdf), 진행 기록은 [docs/progress.md](docs/progress.md)
 
 ## 문서
 
@@ -73,7 +73,7 @@ docker compose logs -f app
 
 - 테이블은 앱이 시작할 때 Flyway가 `src/main/resources/db/migration`의 SQL을 순서대로 실행해서 만든다 (H2·MySQL 공통). 따로 실행할 SQL은 없다
 - Docker 실행의 DB를 처음 상태로 되돌리기: `docker compose down -v` (**데이터가 모두 지워짐**) → `docker compose up -d`
-- 예시 데이터(시연용 루틴 등)는 M6에서 추가한다
+- 예시 데이터를 넣는 SQL은 따로 없다. 화면에서 회원가입 → 루틴 만들기로 넣는다. 운영 서버(JCloud)에는 채점용 테스트 계정 5개와 공개 루틴 8개를 API로 넣어 두었다 (계정 정보는 저장소가 아니라 LMS 제출란에 있다)
 
 ## 환경변수
 
@@ -100,15 +100,18 @@ docker compose logs -f app
 - 설정이 규칙에 맞지 않으면 앱이 시작하지 않고 로그에 이유가 나온다. 계정이 만들어진 뒤에는 `ADMIN_PASSWORD`를 지워도 된다
 - 채점용 역할별 테스트 계정은 저장소가 아니라 LMS 제출란에 적는다
 
-## 지금 쓸 수 있는 API
+## API
 
-| 메서드 | 경로 | 로그인 | 설명 |
-|---|---|---|---|
-| POST | `/api/auth/signup` | 필요 없음 | 회원가입 `{email, password, nickname}` |
-| POST | `/api/auth/login` | 필요 없음 | 로그인 → `accessToken` 발급 (120분) |
-| GET | `/api/auth/me` | 필요 | 내 정보. 헤더 `Authorization: Bearer <accessToken>` |
+| 묶음 | 대표 경로 | 로그인 |
+|---|---|---|
+| 인증 | `POST /api/auth/signup`, `POST /api/auth/login`(토큰 120분), `GET /api/auth/me` | 가입·로그인은 필요 없음 |
+| 루틴 | `GET /api/routines`(정렬·거르기), `GET /api/routines/{id}`, `POST·PUT·DELETE /api/routines`, `PATCH /api/routines/{id}/visibility`, `GET /api/me/routines`, `GET /api/users/{userId}/routines` | 목록·상세는 필요 없음 |
+| 스위칭(도전) | `POST /api/trials`, `GET /api/trials/{id}`, `PATCH /api/trials/{id}/items/{itemId}`(체크), `POST /api/trials/{id}/days/{dayNo}/complete`, `POST /api/trials/{id}/quit`, `GET /api/me/trials` | 필요 |
+| 후기·하트 | `POST /api/trials/{id}/review`, `GET /api/routines/{id}/reviews` | 후기 목록은 필요 없음 |
+| 친구 | `POST /api/friends/requests`, `POST /api/friends/requests/{id}/accept·reject·cancel`, `GET /api/friends`, `GET /api/friends/requests`, `DELETE /api/friends/{id}` | 필요 |
+| 교환 | `POST /api/swaps`, `POST /api/swaps/{id}/accept·reject·cancel`, `GET /api/me/swaps` | 필요 |
 
-실패하면 항상 `{"code": "...", "message": "..."}` 형식으로 이유를 돌려준다. 전체 API 계획은 [design.md 9장](docs/design.md).
+로그인이 필요한 API는 헤더 `Authorization: Bearer <accessToken>`. 실패하면 항상 `{"code": "...", "message": "..."}` 형식으로 이유를 돌려준다. 자세한 주체·조건은 [design.md 9장](docs/design.md) (관리자의 루틴 숨김·해제 API는 구현하지 않음).
 
 ## 테스트 실행
 
