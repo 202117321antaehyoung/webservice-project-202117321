@@ -208,4 +208,5 @@ docker image prune -f
 | `.env`의 DB 비밀번호를 바꿨더니 앱이 DB에 못 붙음 | DB는 처음 만들어질 때의 비밀번호를 계속 쓴다. 원래 값으로 되돌린다 |
 | 빌드 중 멈추거나 `Killed` | `free -h`로 스왑(2GB)이 있는지 확인. 없으면 `bash deploy/setup-server.sh` 다시 실행 |
 | 빌드 중 `Downloading https://services.gradle.org/... failed: timeout` (다운로드가 멈춤) | 서버 네트워크 MTU(1450)보다 Docker MTU(1500)가 커서 컨테이너 안의 큰 패킷이 버려지는 것 (12/7에 겪음). `cat /etc/docker/daemon.json`에 `"mtu": 1450`이 있는지 확인하고, 없으면 `bash deploy/setup-server.sh` 다시 실행(4/5단계가 넣고 Docker 재시작) → `docker compose up -d --build`. 확인: `docker compose exec app cat /sys/class/net/eth0/mtu` → `1450` |
+| 빌드 중 `Downloading https://services.gradle.org/... failed: timeout (10000ms)` + `Connect timed out` (12/18에 겪음) | 빌드 캐시에서 Gradle 배포판이 지워져 다시 받을 때 연결이 순간 늦어진 것(내려받기는 10초 제한, 재시도 없음). 기존 앱은 그대로 돌고 있으니 `docker compose up -d --build`를 한 번 더 (12/18은 두 번째에 성공). 계속 실패하면 서버에서 `curl -I https://services.gradle.org`로 연결 확인 |
 | 디스크 부족 | `docker image prune -f`, 그래도 부족하면 `docker builder prune -f` (다음 빌드가 처음처럼 느려짐) |
